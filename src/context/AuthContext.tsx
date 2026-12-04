@@ -31,34 +31,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchOrCreateProfile = useCallback(
     async (userId: string, email: string): Promise<UserProfile> => {
-      if (!supabase) return DEFAULT_DEMO_USER
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, display_name, experience_mode, default_agent')
-        .eq('id', userId)
-        .maybeSingle()
-
-      if (error) {
-        throw new Error(error.message)
+      const fallback: UserProfile = {
+        id: userId,
+        email,
+        displayName: email.split('@')[0] || 'Developer',
+        experienceMode: 'beginner',
+        defaultAgent: 'antigravity',
       }
+      if (!supabase) return fallback
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('id, display_name, experience_mode, default_agent')
+          .eq('id', userId)
+          .maybeSingle()
 
-      if (data) {
+        if (error || !data) return fallback
+
         return {
           id: data.id,
           email,
-          displayName: data.display_name || email.split('@')[0],
+          displayName: data.display_name || fallback.displayName,
           experienceMode:
             data.experience_mode === 'advanced' ? 'advanced' : 'beginner',
           defaultAgent: data.default_agent || 'antigravity',
         }
-      }
-
-      return {
-        id: userId,
-        email,
-        displayName: email.split('@')[0],
-        experienceMode: 'beginner',
-        defaultAgent: 'antigravity',
+      } catch {
+        return fallback
       }
     },
     [],
@@ -103,21 +102,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return
       if (session?.user) {
-        try {
-          const profile = await fetchOrCreateProfile(
-            session.user.id,
-            session.user.email ?? '',
-          )
-          if (active) {
-            setUser(profile)
-            setIsDemoMode(false)
-          }
-        } catch {
-          if (active) setUser(null)
-        }
+        const sessionUser = session.user
+        setIsDemoMode(false)
+        setTimeout(() => {
+          if (!active) return
+          void fetchOrCreateProfile(
+            sessionUser.id,
+            sessionUser.email ?? '',
+          ).then((profile) => {
+            if (active) setUser(profile)
+          })
+        }, 0)
       } else {
         setUser(null)
       }
@@ -131,8 +129,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     if (!supabase) throw new Error('Supabase is not configured.')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    })
     if (error) throw new Error(error.message)
+    if (data.user) {
+      const profile = await fetchOrCreateProfile(
+        data.user.id,
+        data.user.email ?? email.trim(),
+      )
+      setIsDemoMode(false)
+      setUser(profile)
+    }
   }
 
   const signUp = async (
@@ -141,12 +150,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     displayName: string,
   ) => {
     if (!supabase) throw new Error('Supabase is not configured.')
-    const { error } = await supabase.auth.signUp({
-      email,
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
       password,
-      options: { data: { display_name: displayName } },
+      options: { data: { display_name: displayName.trim() } },
     })
     if (error) throw new Error(error.message)
+    if (data.session && data.user) {
+      const profile = await fetchOrCreateProfile(
+        data.user.id,
+        data.user.email ?? email.trim(),
+      )
+      setIsDemoMode(false)
+      setUser(profile)
+    }
   }
 
   const signOut = async () => {
@@ -183,13 +200,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { error } = await supabase
       .from('profiles')
-      .update({
-        display_name: next.displayName,
-        experience_mode: next.experienceMode,
-        default_agent: next.defaultAgent,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', user.id)
+      .upsert(
+        {
+          id: user.id,
+          display_name: next.displayName,
+          experience_mode: next.experienceMode,
+          default_agent: next.defaultAgent,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' },
+      )
 
     if (error) throw new Error(error.message)
     setUser(next)
