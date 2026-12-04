@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SheruNicknameCutscene } from '@/components/ui/SheruNicknameCutscene'
@@ -24,7 +24,9 @@ const ONBOARDED_PREFIX = 'projectpilot:onboarded:'
 
 function AuthenticatedRoutes() {
   const { user, loading, updateProfile } = useAuth()
+  const navigate = useNavigate()
   const [cutsceneDismissed, setCutsceneDismissed] = useState(false)
+  const [awaitingWelcome, setAwaitingWelcome] = useState(false)
 
   if (loading) {
     return <LoadingScreen fullScreen label="Starting ProjectPilot..." />
@@ -36,20 +38,28 @@ function AuthenticatedRoutes() {
 
   const needsNicknameCutscene =
     !cutsceneDismissed &&
-    localStorage.getItem(`${ONBOARDED_PREFIX}${user.id}`) !== '1'
+    (awaitingWelcome ||
+      localStorage.getItem(`${ONBOARDED_PREFIX}${user.id}`) !== '1')
 
-  const handleCompleteNickname = async (nickname: string) => {
+  const handleSaveNickname = async (nickname: string) => {
+    setAwaitingWelcome(true)
     await updateProfile({ displayName: nickname })
     localStorage.setItem(`${ONBOARDED_PREFIX}${user.id}`, '1')
-    setTimeout(() => {
-      setCutsceneDismissed(true)
-    }, 850)
+  }
+
+  const handleContinueToDashboard = () => {
+    setAwaitingWelcome(false)
+    setCutsceneDismissed(true)
+    navigate('/dashboard')
   }
 
   return (
     <>
       {needsNicknameCutscene && (
-        <SheruNicknameCutscene onComplete={handleCompleteNickname} />
+        <SheruNicknameCutscene
+          onSaveNickname={handleSaveNickname}
+          onContinue={handleContinueToDashboard}
+        />
       )}
       <Routes>
       <Route element={<AppShell />}>

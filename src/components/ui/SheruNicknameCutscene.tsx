@@ -4,14 +4,16 @@ import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 
 interface SheruNicknameCutsceneProps {
-  onComplete: (nickname: string) => Promise<void>
+  onSaveNickname: (nickname: string) => Promise<void>
+  onContinue: () => void
 }
 
 const QUESTION_TEXT = 'My lord, how can I call you?'
 
 /** One-time gaming-style RPG cutscene where Sheru Bhai asks for the user's nickname. */
 export function SheruNicknameCutscene({
-  onComplete,
+  onSaveNickname,
+  onContinue,
 }: SheruNicknameCutsceneProps) {
   const [typedCount, setTypedCount] = useState(0)
   const [nickname, setNickname] = useState('')
@@ -35,9 +37,9 @@ export function SheruNicknameCutscene({
     const clean = nickname.trim()
     if (!clean || saving) return
     setSaving(true)
-    setConfirmedName(clean)
     try {
-      await onComplete(clean)
+      await onSaveNickname(clean)
+      setConfirmedName(clean)
     } finally {
       setSaving(false)
     }
@@ -65,10 +67,17 @@ export function SheruNicknameCutscene({
           </span>
 
           {confirmedName ? (
-            <div className="py-3 text-center">
+            <div className="space-y-4 py-2 text-center">
               <p className="text-base font-semibold text-indigo-600 dark:text-indigo-400">
                 At your command, {confirmedName}!
               </p>
+              <Button
+                type="button"
+                onClick={onContinue}
+                className="rounded-xl px-6 py-2.5"
+              >
+                Welcome
+              </Button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4 pt-1">
