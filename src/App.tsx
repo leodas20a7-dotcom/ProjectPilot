@@ -1,0 +1,67 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppShell } from '@/components/layout/AppShell'
+import { LoadingScreen } from '@/components/ui/LoadingScreen'
+import { AuthProvider } from '@/context/AuthContext'
+import { useAuth } from '@/context/useAuth'
+import { WorkspaceProvider } from '@/context/WorkspaceContext'
+import { AuthPage } from '@/pages/AuthPage'
+import { CommunityChatPage } from '@/pages/CommunityChatPage'
+import { CreateProjectPage } from '@/pages/CreateProjectPage'
+import { DashboardPage } from '@/pages/DashboardPage'
+import { IssueDetailPage } from '@/pages/IssueDetailPage'
+import { IssuesPage } from '@/pages/IssuesPage'
+import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
+import { ProjectsPage } from '@/pages/ProjectsPage'
+import { PromptStudioPage } from '@/pages/PromptStudioPage'
+import { QualitySecurityPage } from '@/pages/QualitySecurityPage'
+import { SettingsPage } from '@/pages/SettingsPage'
+import { WorkflowDetailPage } from '@/pages/WorkflowDetailPage'
+import { WorkflowsPage } from '@/pages/WorkflowsPage'
+
+function AuthenticatedRoutes() {
+  const { user, loading } = useAuth()
+
+  if (loading) {
+    return <LoadingScreen fullScreen label="Starting ProjectPilot..." />
+  }
+
+  if (!user) {
+    return <AuthPage />
+  }
+
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/new" element={<CreateProjectPage />} />
+        <Route path="/projects/:id" element={<ProjectDetailPage />} />
+        <Route path="/workflows" element={<WorkflowsPage />} />
+        <Route path="/workflows/:id" element={<WorkflowDetailPage />} />
+        <Route path="/prompt-studio" element={<PromptStudioPage />} />
+        <Route path="/issues" element={<IssuesPage />} />
+        <Route path="/issues/:id" element={<IssueDetailPage />} />
+        <Route path="/quality" element={<QualitySecurityPage />} />
+        <Route path="/chat" element={<CommunityChatPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+/** Root application router for ProjectPilot. */
+export function App() {
+  return (
+    <WorkspaceProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <AuthenticatedRoutes />
+        </BrowserRouter>
+      </AuthProvider>
+    </WorkspaceProvider>
+  )
+}
+
+export default App
