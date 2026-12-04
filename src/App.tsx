@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
+import { SheruNicknameCutscene } from '@/components/ui/SheruNicknameCutscene'
 import { AuthProvider } from '@/context/AuthContext'
 import { useAuth } from '@/context/useAuth'
 import { WorkspaceProvider } from '@/context/WorkspaceContext'
@@ -18,8 +20,11 @@ import { SettingsPage } from '@/pages/SettingsPage'
 import { WorkflowDetailPage } from '@/pages/WorkflowDetailPage'
 import { WorkflowsPage } from '@/pages/WorkflowsPage'
 
+const ONBOARDED_PREFIX = 'projectpilot:onboarded:'
+
 function AuthenticatedRoutes() {
-  const { user, loading } = useAuth()
+  const { user, loading, updateProfile } = useAuth()
+  const [cutsceneDismissed, setCutsceneDismissed] = useState(false)
 
   if (loading) {
     return <LoadingScreen fullScreen label="Starting ProjectPilot..." />
@@ -29,8 +34,24 @@ function AuthenticatedRoutes() {
     return <AuthPage />
   }
 
+  const needsNicknameCutscene =
+    !cutsceneDismissed &&
+    localStorage.getItem(`${ONBOARDED_PREFIX}${user.id}`) !== '1'
+
+  const handleCompleteNickname = async (nickname: string) => {
+    await updateProfile({ displayName: nickname })
+    localStorage.setItem(`${ONBOARDED_PREFIX}${user.id}`, '1')
+    setTimeout(() => {
+      setCutsceneDismissed(true)
+    }, 850)
+  }
+
   return (
-    <Routes>
+    <>
+      {needsNicknameCutscene && (
+        <SheruNicknameCutscene onComplete={handleCompleteNickname} />
+      )}
+      <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
@@ -48,6 +69,7 @@ function AuthenticatedRoutes() {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
+    </>
   )
 }
 
