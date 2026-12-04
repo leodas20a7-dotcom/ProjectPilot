@@ -272,6 +272,9 @@ export async function advanceTaskStage(
 ): Promise<void> {
   const details = await getTaskDetails(userId, taskId)
   if (!details.task) throw new Error('Task not found.')
+  if (details.task.status === 'paused') {
+    throw new Error('Resume the task before advancing stages.')
+  }
 
   const hasExplicitApproval = details.approvals.some(
     (a) => a.decision === 'approved',

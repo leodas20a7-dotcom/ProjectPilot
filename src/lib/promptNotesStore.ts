@@ -10,6 +10,7 @@ export async function listPromptNotes(userId: string): Promise<PromptNote[]> {
       .from('prompt_templates')
       .select('*')
       .eq('is_system', false)
+      .eq('template_structure->>user_id', userId)
       .order('created_at', { ascending: false })
     if (!error && data) {
       return data.map((row) => {
@@ -47,6 +48,7 @@ export async function savePromptNote(
         agent_target: 'generic',
         is_system: false,
         template_structure: {
+          user_id: userId,
           content: input.content.trim(),
           notes: input.notes?.trim() ?? '',
         },
@@ -87,7 +89,11 @@ export async function deletePromptNote(
   noteId: string,
 ): Promise<void> {
   if (shouldUseRemote(userId) && supabase) {
-    await supabase.from('prompt_templates').delete().eq('id', noteId)
+    await supabase
+      .from('prompt_templates')
+      .delete()
+      .eq('id', noteId)
+      .eq('template_structure->>user_id', userId)
   }
 
   writeLocalList(

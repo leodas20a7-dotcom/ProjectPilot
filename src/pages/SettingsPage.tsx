@@ -23,12 +23,14 @@ export function SettingsPage() {
   )
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [showPopup, setShowPopup] = useState(false)
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     setSaving(true)
     setSaved(false)
+    setError(null)
     try {
       await updateProfile({
         displayName: displayName.trim() || 'Developer',
@@ -38,6 +40,8 @@ export function SettingsPage() {
       setMode(defaultMode)
       setSaved(true)
       setShowPopup(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save settings.')
     } finally {
       setSaving(false)
     }
@@ -60,6 +64,12 @@ export function SettingsPage() {
               {isDemoMode ? 'Local Preview' : 'Supabase Auth'}
             </Badge>
           </div>
+
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950 dark:text-rose-300">
+              {error}
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">

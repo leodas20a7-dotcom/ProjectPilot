@@ -153,7 +153,7 @@ export function CommunityChatPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-7.5rem)] flex-col gap-3">
+    <div className="flex h-[calc(100vh-7.5rem)] min-h-[460px] flex-col gap-3">
       <div className="animate-fade-up flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
