@@ -12,10 +12,7 @@ function getInitialMode(): ExperienceMode {
 
 function getInitialTheme(): ThemeMode {
   const saved = localStorage.getItem(THEME_STORAGE_KEY)
-  if (saved === 'dark' || saved === 'light') return saved
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light'
+  return saved === 'dark' ? 'dark' : 'light'
 }
 
 /** Provides global UI mode (Beginner/Advanced), theme, and sidebar state. */
