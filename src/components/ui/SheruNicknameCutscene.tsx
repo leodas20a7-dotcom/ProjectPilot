@@ -18,6 +18,7 @@ export function SheruNicknameCutscene({
   const [typedCount, setTypedCount] = useState(0)
   const [nickname, setNickname] = useState('')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [confirmedName, setConfirmedName] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -37,9 +38,14 @@ export function SheruNicknameCutscene({
     const clean = nickname.trim()
     if (!clean || saving) return
     setSaving(true)
+    setError(null)
     try {
       await onSaveNickname(clean)
       setConfirmedName(clean)
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not save nickname.',
+      )
     } finally {
       setSaving(false)
     }
@@ -87,6 +93,12 @@ export function SheruNicknameCutscene({
                   <span className="ml-0.5 inline-block h-5 w-0.5 animate-pulse bg-indigo-500 align-middle" />
                 )}
               </p>
+
+              {error && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950 dark:text-rose-300">
+                  {error}
+                </p>
+              )}
 
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <input
