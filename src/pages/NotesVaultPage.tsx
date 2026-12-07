@@ -119,6 +119,12 @@ export function NotesVaultPage() {
   const [viewingItem, setViewingItem] = useState<DecryptedVaultItem | null>(
     null,
   )
+  const [pendingDelete, setPendingDelete] = useState<{
+    type: 'note' | 'folder'
+    id: string
+    label: string
+  } | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [showSavedPopup, setShowSavedPopup] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -131,6 +137,7 @@ export function NotesVaultPage() {
     setItems([])
     setRevealedPasswords({})
     setViewingItem(null)
+    setPendingDelete(null)
     setEditorOpen(false)
     setSecretInput('')
     setAuthError(null)
@@ -333,19 +340,6 @@ export function NotesVaultPage() {
     }
   }
 
-  const handleDeleteFolder = async (folderId: string) => {
-    if (!user) return
-    setError(null)
-    try {
-      await deleteNoteFolder(user.id, folderId)
-      if (activeFolderId === folderId) setActiveFolderId('all')
-      if (noteFolderId === folderId) setNoteFolderId('')
-      await loadVaultData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete folder.')
-    }
-  }
-
   const openNewEditor = (kind: 'logins' | 'note' = 'logins') => {
     setEditingNoteId(null)
     setEntryKind(kind)
@@ -469,17 +463,32 @@ export function NotesVaultPage() {
     }
   }
 
-  const handleDeleteNote = async (noteId: string) => {
-    if (!user) return
-    await deleteVaultNote(user.id, noteId)
-    if (editingNoteId === noteId) {
-      setEditorOpen(false)
-      setEditingNoteId(null)
+  const handleConfirmDelete = async () => {
+    if (!user || !pendingDelete) return
+    setDeleting(true)
+    setError(null)
+    try {
+      if (pendingDelete.type === 'folder') {
+        await deleteNoteFolder(user.id, pendingDelete.id)
+        if (activeFolderId === pendingDelete.id) setActiveFolderId('all')
+        if (noteFolderId === pendingDelete.id) setNoteFolderId('')
+      } else {
+        await deleteVaultNote(user.id, pendingDelete.id)
+        if (editingNoteId === pendingDelete.id) {
+          setEditorOpen(false)
+          setEditingNoteId(null)
+        }
+        if (viewingItem?.note.id === pendingDelete.id) {
+          setViewingItem(null)
+        }
+      }
+      setPendingDelete(null)
+      await loadVaultData()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete.')
+    } finally {
+      setDeleting(false)
     }
-    if (viewingItem?.note.id === noteId) {
-      setViewingItem(null)
-    }
-    await loadVaultData()
   }
 
   const handleCopyText = async (key: string, value: string) => {
@@ -546,7 +555,6 @@ export function NotesVaultPage() {
               <input
                 type="password"
                 required
-                autoFocus
                 value={secretInput}
                 onChange={(e) => setSecretInput(e.target.value)}
                 onFocus={() => setPasswordFocused(true)}
@@ -742,7 +750,13 @@ export function NotesVaultPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDeleteFolder(folder.id)}
+                  onClick={() =>
+                    setPendingDelete({
+                      type: 'folder',
+                      id: folder.id,
+                      label: folder.name,
+                    })
+                  }
                   aria-label={`Delete ${folder.name}`}
                   className="ml-1 cursor-pointer opacity-70 hover:opacity-100"
                 >
@@ -846,7 +860,13 @@ export function NotesVaultPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => void handleDeleteNote(note.id)}
+                        onClick={() =>
+                          setPendingDelete({
+                            type: 'note',
+                            id: note.id,
+                            label: note.title,
+                          })
+                        }
                         aria-label="Delete entry"
                       >
                         <Trash2 className="h-3.5 w-3.5 text-rose-500" />
@@ -1343,6 +1363,48 @@ export function NotesVaultPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Yes / No Modal */}
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => !deleting && setPendingDelete(null)}
+        >
+          <div
+            className="animate-pop-in w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-base font-semibold tracking-tight">
+              Delete &ldquo;{pendingDelete.label}&rdquo;?
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
+              {pendingDelete.type === 'folder'
+                ? 'Are you sure? Notes inside will remain unfiled.'
+                : 'Are you sure you want to delete this entry?'}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={deleting}
+                onClick={() => setPendingDelete(null)}
+              >
+                No
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+              >
+                {deleting ? 'Deleting...' : 'Yes'}
+              </Button>
+            </div>
           </div>
         </div>
       )}
