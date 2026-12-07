@@ -12,7 +12,6 @@ import {
   Pin,
   Plus,
   Search,
-  ShieldCheck,
   StickyNote,
   Trash2,
   Unlock,
@@ -117,6 +116,9 @@ export function NotesVaultPage() {
     Record<string, boolean>
   >({})
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [viewingItem, setViewingItem] = useState<DecryptedVaultItem | null>(
+    null,
+  )
   const [showSavedPopup, setShowSavedPopup] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -128,6 +130,7 @@ export function NotesVaultPage() {
     setUnlocked(false)
     setItems([])
     setRevealedPasswords({})
+    setViewingItem(null)
     setEditorOpen(false)
     setSecretInput('')
     setAuthError(null)
@@ -473,6 +476,9 @@ export function NotesVaultPage() {
       setEditorOpen(false)
       setEditingNoteId(null)
     }
+    if (viewingItem?.note.id === noteId) {
+      setViewingItem(null)
+    }
     await loadVaultData()
   }
 
@@ -529,9 +535,6 @@ export function NotesVaultPage() {
                 ? 'Enter your secret password to enter'
                 : 'Set a secret password for Notes'}
             </h1>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Your logins and notes are encrypted in your browser with AES-GCM.
-            </p>
 
             {authError && (
               <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950 dark:text-rose-300">
@@ -548,9 +551,7 @@ export function NotesVaultPage() {
                 onChange={(e) => setSecretInput(e.target.value)}
                 onFocus={() => setPasswordFocused(true)}
                 onBlur={() => setPasswordFocused(false)}
-                placeholder={
-                  existingHash ? 'Secret password...' : 'Create secret password...'
-                }
+                placeholder={existingHash ? 'Password' : 'Create password'}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
               />
 
@@ -562,7 +563,7 @@ export function NotesVaultPage() {
                   onChange={(e) => setConfirmSecretInput(e.target.value)}
                   onFocus={() => setPasswordFocused(true)}
                   onBlur={() => setPasswordFocused(false)}
-                  placeholder="Confirm secret password..."
+                  placeholder="Confirm password"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                 />
               )}
@@ -574,10 +575,10 @@ export function NotesVaultPage() {
               >
                 <Unlock className="h-4 w-4" />
                 {unlocking
-                  ? 'Decrypting...'
+                  ? 'Unlocking...'
                   : existingHash
-                    ? 'Unlock Vault'
-                    : 'Lock & Enter Vault'}
+                    ? 'Unlock'
+                    : 'Set Password'}
               </Button>
             </form>
           </Card>
@@ -639,23 +640,9 @@ export function NotesVaultPage() {
           <img
             src="/assets/sheru/sheru-vault-unlock.png"
             alt="Sheru Bhai holding vault key"
-            className="hidden h-12 w-12 shrink-0 select-none rounded-xl border border-indigo-200 bg-indigo-50 object-contain p-0.5 sm:block dark:border-indigo-500/30 dark:bg-indigo-950"
+            className="hidden h-11 w-11 shrink-0 select-none rounded-xl border border-indigo-200 bg-indigo-50 object-contain p-0.5 sm:block dark:border-indigo-500/30 dark:bg-indigo-950"
           />
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight">
-                Notes &amp; Logins
-              </h1>
-              <Badge tone="emerald">
-                <ShieldCheck className="h-3 w-3" />
-                AES-GCM Encrypted
-              </Badge>
-            </div>
-            <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-              Store project logins with 1-click copy, masked passwords, and
-              private notes. Auto-locks after 5m idle.
-            </p>
-          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Notes</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -673,7 +660,7 @@ export function NotesVaultPage() {
           </Button>
           <Button size="sm" variant="secondary" onClick={handleLockVault}>
             <Lock className="h-4 w-4" />
-            Lock Vault
+            Lock
           </Button>
         </div>
       </div>
@@ -693,7 +680,7 @@ export function NotesVaultPage() {
                 setSearchDraft(e.target.value)
                 setSearchQuery(e.target.value)
               }}
-              placeholder="Search by project, service, email, folder, or note..."
+              placeholder="Search..."
               className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
@@ -785,7 +772,7 @@ export function NotesVaultPage() {
               autoFocus
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="Folder name (e.g., Projects, Clients, Personal)..."
+              placeholder="Folder name"
               className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
             />
             <Button type="submit" size="sm">
@@ -798,32 +785,14 @@ export function NotesVaultPage() {
 
       {/* 2-Column Vault Grid */}
       {filteredItems.length === 0 ? (
-        <Card className="animate-fade-up py-14 text-center">
-          <StickyNote className="mx-auto h-9 w-9 text-slate-400" />
+        <Card className="animate-fade-up py-12 text-center">
+          <StickyNote className="mx-auto h-8 w-8 text-slate-400" />
           <p className="mt-3 text-sm font-medium">No entries found</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Click &ldquo;New Entry&rdquo; to save project logins or private
-            notes.
-          </p>
-          <div className="mt-4 flex justify-center gap-2">
-            <Button size="sm" onClick={() => openNewEditor('logins')}>
-              <KeyRound className="h-4 w-4" />
-              Add Project Logins
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => openNewEditor('note')}
-            >
-              <StickyNote className="h-4 w-4" />
-              Add Quick Note
-            </Button>
-          </div>
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filteredItems.map((item, idx) => {
-            const { note, payload, encrypted } = item
+            const { note, payload } = item
             const folderLabel = note.folderId
               ? folderNameMap.get(note.folderId)
               : null
@@ -836,7 +805,7 @@ export function NotesVaultPage() {
                   payload.pinned ? 'border-amber-300 dark:border-amber-500/50' : ''
                 }`}
               >
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {/* Card Header */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -848,14 +817,6 @@ export function NotesVaultPage() {
                           <Folder className="h-3 w-3" />
                           {folderLabel}
                         </Badge>
-                      )}
-                      {encrypted ? (
-                        <Badge tone="emerald">
-                          <ShieldCheck className="h-3 w-3" />
-                          Encrypted
-                        </Badge>
-                      ) : (
-                        <Badge tone="amber">Legacy Plaintext</Badge>
                       )}
                     </div>
 
@@ -893,145 +854,244 @@ export function NotesVaultPage() {
                     </div>
                   </div>
 
-                  {/* Card Body */}
+                  {/* 2-3 Line Preview */}
                   {payload.kind === 'logins' ? (
-                    <div className="space-y-2">
-                      {payload.logins.map((row) => {
-                        const rowPwdKey = `${note.id}:${row.id}:pwd`
-                        const rowUserKey = `${note.id}:${row.id}:user`
-                        const isRevealed = Boolean(revealedPasswords[rowPwdKey])
-                        return (
-                          <div
-                            key={row.id}
-                            className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950"
-                          >
-                            <div className="mb-1.5 flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
-                                <KeyRound className="h-3 w-3" />
-                                {row.service || 'Login'}
-                              </span>
-                            </div>
-
-                            {row.username && (
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="truncate font-mono text-slate-700 dark:text-slate-300">
-                                  {row.username}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleCopyText(rowUserKey, row.username)
-                                  }
-                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
-                                >
-                                  {copiedKey === rowUserKey ? (
-                                    <>
-                                      <Check className="h-3 w-3 text-emerald-500" />
-                                      Copied
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="h-3 w-3" />
-                                      User
-                                    </>
-                                  )}
-                                </button>
-                              </div>
-                            )}
-
-                            {row.password && (
-                              <div className="mt-1 flex items-center justify-between gap-2 text-xs">
-                                <span className="truncate font-mono text-slate-700 dark:text-slate-300">
-                                  {isRevealed ? row.password : '••••••••••••'}
-                                </span>
-                                <div className="flex shrink-0 items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setRevealedPasswords((prev) => ({
-                                        ...prev,
-                                        [rowPwdKey]: !prev[rowPwdKey],
-                                      }))
-                                    }
-                                    aria-label={
-                                      isRevealed
-                                        ? 'Hide password'
-                                        : 'Show password'
-                                    }
-                                    className="cursor-pointer rounded p-1 text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
-                                  >
-                                    {isRevealed ? (
-                                      <EyeOff className="h-3 w-3" />
-                                    ) : (
-                                      <Eye className="h-3 w-3" />
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleCopyText(rowPwdKey, row.password)
-                                    }
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
-                                  >
-                                    {copiedKey === rowPwdKey ? (
-                                      <>
-                                        <Check className="h-3 w-3 text-emerald-500" />
-                                        Copied
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="h-3 w-3" />
-                                        Pass
-                                      </>
-                                    )}
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })}
-
-                      {payload.notes && (
-                        <p className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                    <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                      {payload.logins.slice(0, 2).map((row) => (
+                        <p key={row.id} className="truncate">
+                          <span className="font-medium text-slate-800 dark:text-slate-200">
+                            {row.service || 'Login'}
+                          </span>
+                          {row.username ? ` — ${row.username}` : ''}
+                        </p>
+                      ))}
+                      {payload.logins.length > 2 && (
+                        <p className="text-[11px] text-slate-400">
+                          +{payload.logins.length - 2} more
+                        </p>
+                      )}
+                      {payload.logins.length === 0 && payload.notes && (
+                        <p className="line-clamp-2 whitespace-pre-wrap">
                           {payload.notes}
                         </p>
                       )}
                     </div>
                   ) : (
-                    <div className="space-y-2">
-                      <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">
-                        {payload.text}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleCopyText(`note:${note.id}`, payload.text)
-                        }
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
-                      >
-                        {copiedKey === `note:${note.id}` ? (
-                          <>
-                            <Check className="h-3 w-3 text-emerald-500" />
-                            Copied!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3 w-3" />
-                            Copy Note
-                          </>
-                        )}
-                      </button>
-                    </div>
+                    <p className="line-clamp-3 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">
+                      {payload.text}
+                    </p>
                   )}
                 </div>
 
-                <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-400 dark:border-slate-800">
-                  Updated {new Date(note.updatedAt).toLocaleString()}
-                </p>
+                <div className="flex justify-end pt-1">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setViewingItem(item)}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    View
+                  </Button>
+                </div>
               </Card>
             )
           })}
+        </div>
+      )}
+
+      {/* User-Friendly View Popup Overlay Window Card */}
+      {viewingItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => setViewingItem(null)}
+        >
+          <div
+            className="animate-pop-in max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-tight">
+                  {viewingItem.note.title}
+                </h2>
+                {viewingItem.note.folderId &&
+                  folderNameMap.get(viewingItem.note.folderId) && (
+                    <Badge tone="indigo">
+                      <Folder className="h-3 w-3" />
+                      {folderNameMap.get(viewingItem.note.folderId)}
+                    </Badge>
+                  )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewingItem(null)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {viewingItem.payload.kind === 'logins' ? (
+                <>
+                  {viewingItem.payload.logins.map((row) => {
+                    const rowPwdKey = `${viewingItem.note.id}:${row.id}:pwd`
+                    const rowUserKey = `${viewingItem.note.id}:${row.id}:user`
+                    const isRevealed = Boolean(revealedPasswords[rowPwdKey])
+                    return (
+                      <div
+                        key={row.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950"
+                      >
+                        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+                          <KeyRound className="h-3.5 w-3.5" />
+                          {row.service || 'Login'}
+                        </div>
+
+                        {row.username && (
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-mono text-slate-700 dark:text-slate-300">
+                              {row.username}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyText(rowUserKey, row.username)
+                              }
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
+                            >
+                              {copiedKey === rowUserKey ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-500" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  Copy
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        {row.password && (
+                          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-mono text-slate-700 dark:text-slate-300">
+                              {isRevealed ? row.password : '••••••••••••'}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRevealedPasswords((prev) => ({
+                                    ...prev,
+                                    [rowPwdKey]: !prev[rowPwdKey],
+                                  }))
+                                }
+                                aria-label={
+                                  isRevealed ? 'Hide password' : 'Show password'
+                                }
+                                className="cursor-pointer rounded p-1 text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
+                              >
+                                {isRevealed ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyText(rowPwdKey, row.password)
+                                }
+                                className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
+                              >
+                                {copiedKey === rowPwdKey ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copy
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+
+                  {viewingItem.payload.notes && (
+                    <p className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+                      {viewingItem.payload.notes}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                      {viewingItem.payload.text}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void handleCopyText(
+                        `view:${viewingItem.note.id}`,
+                        viewingItem.payload.kind === 'note'
+                          ? viewingItem.payload.text
+                          : '',
+                      )
+                    }
+                  >
+                    {copiedKey === `view:${viewingItem.note.id}` ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <span className="text-[11px] text-slate-400">
+                Updated {new Date(viewingItem.note.updatedAt).toLocaleString()}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const target = viewingItem
+                    setViewingItem(null)
+                    openEditEditor(target)
+                  }}
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+                <Button size="sm" onClick={() => setViewingItem(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1040,14 +1100,9 @@ export function NotesVaultPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
           <div className="animate-pop-in max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold">
-                  {editingNoteId ? 'Edit Vault Entry' : 'New Vault Entry'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Encrypted client-side before saving to your vault.
-                </p>
-              </div>
+              <h2 className="text-lg font-semibold">
+                {editingNoteId ? 'Edit Entry' : 'New Entry'}
+              </h2>
               <button
                 type="button"
                 onClick={() => setEditorOpen(false)}
@@ -1096,7 +1151,7 @@ export function NotesVaultPage() {
                     autoFocus
                     value={noteTitle}
                     onChange={(e) => setNoteTitle(e.target.value)}
-                    placeholder="e.g., Hera Logistics, ProjectPilot..."
+                    placeholder="Title"
                     className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                   />
                 </div>
@@ -1173,7 +1228,7 @@ export function NotesVaultPage() {
                                   ),
                                 )
                               }
-                              placeholder="Service (Vercel, DB...)"
+                              placeholder="Service"
                               className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                             />
                           </div>
@@ -1190,7 +1245,7 @@ export function NotesVaultPage() {
                                   ),
                                 )
                               }
-                              placeholder="Email / Username"
+                              placeholder="Username"
                               className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                             />
                           </div>
@@ -1207,7 +1262,7 @@ export function NotesVaultPage() {
                                   ),
                                 )
                               }
-                              placeholder="Password / PIN"
+                              placeholder="Password"
                               className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-2.5 pr-8 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
                             />
                             <button
@@ -1251,14 +1306,12 @@ export function NotesVaultPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium">
-                      Extra Notes (optional)
-                    </label>
+                    <label className="block text-xs font-medium">Notes</label>
                     <textarea
                       rows={3}
                       value={extraNotes}
                       onChange={(e) => setExtraNotes(e.target.value)}
-                      placeholder="Client contact, recovery notes, or environment details..."
+                      placeholder="Notes"
                       className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                     />
                   </div>
@@ -1271,7 +1324,7 @@ export function NotesVaultPage() {
                     required
                     value={noteContent}
                     onChange={(e) => setNoteContent(e.target.value)}
-                    placeholder="Write your private note..."
+                    placeholder="Write note..."
                     className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                   />
                 </div>
@@ -1286,12 +1339,7 @@ export function NotesVaultPage() {
                   Cancel
                 </Button>
                 <Button type="submit" disabled={savingNote}>
-                  <ShieldCheck className="h-4 w-4" />
-                  {savingNote
-                    ? 'Encrypting...'
-                    : editingNoteId
-                      ? 'Save Encrypted Changes'
-                      : 'Encrypt & Save'}
+                  {savingNote ? 'Saving...' : 'Save'}
                 </Button>
               </div>
             </form>
