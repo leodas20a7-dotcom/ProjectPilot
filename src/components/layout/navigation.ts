@@ -7,6 +7,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  StickyNote,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -59,6 +60,12 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/chat',
     icon: MessagesSquare,
     description: 'Friendly group chat for all ProjectPilot members.',
+  },
+  {
+    label: 'Notes',
+    path: '/notes',
+    icon: StickyNote,
+    description: 'Password-protected notes organized in folders.',
   },
   {
     label: 'Settings',

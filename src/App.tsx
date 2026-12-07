@@ -62,6 +62,11 @@ const CommunityChatPage = lazy(() =>
     default: m.CommunityChatPage,
   })),
 )
+const NotesVaultPage = lazy(() =>
+  import('@/pages/NotesVaultPage').then((m) => ({
+    default: m.NotesVaultPage,
+  })),
+)
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
@@ -123,6 +128,7 @@ function AuthenticatedShell({
             <Route path="/issues/:id" element={<IssueDetailPage />} />
             <Route path="/quality" element={<QualitySecurityPage />} />
             <Route path="/chat" element={<CommunityChatPage />} />
+            <Route path="/notes" element={<NotesVaultPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
