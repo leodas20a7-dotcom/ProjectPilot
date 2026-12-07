@@ -185,6 +185,7 @@ export function NotesVaultPage() {
         if (hash && storedKey) {
           const imported = await importVaultKey(storedKey)
           if (!active) return
+          setLoadingData(true)
           setVaultKey(imported)
           setUnlocked(true)
         } else {
@@ -300,6 +301,7 @@ export function NotesVaultPage() {
       const derived = await deriveVaultKey(secretInput, user.id)
       const exported = await exportVaultKey(derived)
       sessionStorage.setItem(`${VAULT_KEY_SESSION_PREFIX}${user.id}`, exported)
+      setLoadingData(true)
       setVaultKey(derived)
       setUnlocked(true)
       setSecretInput('')
@@ -330,10 +332,15 @@ export function NotesVaultPage() {
 
   const handleDeleteFolder = async (folderId: string) => {
     if (!user) return
-    await deleteNoteFolder(user.id, folderId)
-    if (activeFolderId === folderId) setActiveFolderId('all')
-    if (noteFolderId === folderId) setNoteFolderId('')
-    await loadVaultData()
+    setError(null)
+    try {
+      await deleteNoteFolder(user.id, folderId)
+      if (activeFolderId === folderId) setActiveFolderId('all')
+      if (noteFolderId === folderId) setNoteFolderId('')
+      await loadVaultData()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete folder.')
+    }
   }
 
   const openNewEditor = (kind: 'logins' | 'note' = 'logins') => {
@@ -354,6 +361,10 @@ export function NotesVaultPage() {
   }
 
   const openEditEditor = (item: DecryptedVaultItem) => {
+    if (item.decryptError) {
+      setError('Cannot edit an entry that failed to decrypt.')
+      return
+    }
     setEditingNoteId(item.note.id)
     setNoteTitle(item.note.title)
     setNoteFolderId(item.note.folderId ?? '')
