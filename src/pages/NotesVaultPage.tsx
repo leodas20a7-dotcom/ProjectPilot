@@ -3,14 +3,20 @@ import {
   Check,
   Copy,
   Edit3,
+  Eye,
+  EyeOff,
   Folder,
   FolderPlus,
+  KeyRound,
   Lock,
+  Pin,
   Plus,
   Search,
+  ShieldCheck,
   StickyNote,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -21,26 +27,51 @@ import { SheruPopup } from '@/components/ui/SheruPopup'
 import { useAuth } from '@/context/useAuth'
 import {
   createNoteFolder,
+  decryptVaultPayload,
   deleteNoteFolder,
   deleteVaultNote,
+  deriveVaultKey,
+  encryptVaultPayload,
+  exportVaultKey,
   getVaultPasswordHash,
   hashSecretPassword,
+  importVaultKey,
   listNoteFolders,
   listVaultNotes,
   saveVaultNote,
   setVaultPassword,
+  type LoginEntry,
   type NoteFolder,
+  type NotePayload,
   type VaultNote,
 } from '@/lib/notesVaultStore'
 
-const UNLOCKED_SESSION_PREFIX = 'projectpilot:notes_unlocked:'
+const VAULT_KEY_SESSION_PREFIX = 'projectpilot:notes_vault_key:'
+const AUTO_LOCK_MS = 5 * 60 * 1000
 
-/** Password-protected Notes Vault with folders, search, and Sheru Bhai security gate. */
+interface DecryptedVaultItem {
+  note: VaultNote
+  payload: NotePayload
+  encrypted: boolean
+  decryptError?: boolean
+}
+
+function createEmptyLoginRow(): LoginEntry {
+  return {
+    id: crypto.randomUUID(),
+    service: '',
+    username: '',
+    password: '',
+  }
+}
+
+/** Password-protected Notes & Logins Vault with AES-GCM encryption, folders, search, and Sheru Bhai gate. */
 export function NotesVaultPage() {
   const { user } = useAuth()
 
   const [checkingLock, setCheckingLock] = useState(true)
   const [existingHash, setExistingHash] = useState<string | null>(null)
+  const [vaultKey, setVaultKey] = useState<CryptoKey | null>(null)
   const [unlocked, setUnlocked] = useState(false)
 
   // Password gate state
@@ -53,43 +84,89 @@ export function NotesVaultPage() {
   // Vault data state
   const [loadingData, setLoadingData] = useState(false)
   const [folders, setFolders] = useState<NoteFolder[]>([])
-  const [notes, setNotes] = useState<VaultNote[]>([])
+  const [items, setItems] = useState<DecryptedVaultItem[]>([])
   const [activeFolderId, setActiveFolderId] = useState<string>('all')
 
   // Search
   const [searchDraft, setSearchDraft] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
 
-  // Folder & Note editors
+  // Folder creator
   const [showNewFolder, setShowNewFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
+
+  // Modal editor state
+  const [editorOpen, setEditorOpen] = useState(false)
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
+  const [entryKind, setEntryKind] = useState<'logins' | 'note'>('logins')
   const [noteTitle, setNoteTitle] = useState('')
   const [noteFolderId, setNoteFolderId] = useState<string>('')
+  const [notePinned, setNotePinned] = useState(false)
+  const [loginRows, setLoginRows] = useState<LoginEntry[]>([
+    createEmptyLoginRow(),
+  ])
+  const [extraNotes, setExtraNotes] = useState('')
   const [noteContent, setNoteContent] = useState('')
+  const [showEditorPasswords, setShowEditorPasswords] = useState<
+    Record<string, boolean>
+  >({})
   const [savingNote, setSavingNote] = useState(false)
-  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  // Card UI state
+  const [revealedPasswords, setRevealedPasswords] = useState<
+    Record<string, boolean>
+  >({})
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [showSavedPopup, setShowSavedPopup] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const loadVaultData = useCallback(async () => {
-    if (!user) return
-    setLoadingData(true)
-    setError(null)
-    try {
-      const [folderList, noteList] = await Promise.all([
-        listNoteFolders(user.id),
-        listVaultNotes(user.id),
-      ])
-      setFolders(folderList)
-      setNotes(noteList)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load notes.')
-    } finally {
-      setLoadingData(false)
+  const handleLockVault = useCallback(() => {
+    if (user) {
+      sessionStorage.removeItem(`${VAULT_KEY_SESSION_PREFIX}${user.id}`)
     }
+    setVaultKey(null)
+    setUnlocked(false)
+    setItems([])
+    setRevealedPasswords({})
+    setEditorOpen(false)
+    setSecretInput('')
+    setAuthError(null)
   }, [user])
 
+  const loadVaultData = useCallback(
+    async (keyOverride?: CryptoKey | null) => {
+      if (!user) return
+      const activeKey = keyOverride ?? vaultKey
+      setLoadingData(true)
+      setError(null)
+      try {
+        const [folderList, rawNotes] = await Promise.all([
+          listNoteFolders(user.id),
+          listVaultNotes(user.id),
+        ])
+        const decrypted = await Promise.all(
+          rawNotes.map(async (note) => {
+            const res = await decryptVaultPayload(note.content, activeKey)
+            return {
+              note,
+              payload: res.payload,
+              encrypted: res.encrypted,
+              decryptError: res.decryptError,
+            }
+          }),
+        )
+        setFolders(folderList)
+        setItems(decrypted)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load notes.')
+      } finally {
+        setLoadingData(false)
+      }
+    },
+    [user, vaultKey],
+  )
+
+  // Check lock status & restore session key if available
   useEffect(() => {
     if (!user) return
     let active = true
@@ -101,12 +178,22 @@ export function NotesVaultPage() {
         const hash = await getVaultPasswordHash(user.id)
         if (!active) return
         setExistingHash(hash)
-        const sessionOk =
-          sessionStorage.getItem(`${UNLOCKED_SESSION_PREFIX}${user.id}`) ===
-          '1'
-        if (hash && sessionOk) {
+
+        const storedKey = sessionStorage.getItem(
+          `${VAULT_KEY_SESSION_PREFIX}${user.id}`,
+        )
+        if (hash && storedKey) {
+          const imported = await importVaultKey(storedKey)
+          if (!active) return
+          setVaultKey(imported)
           setUnlocked(true)
         } else {
+          setVaultKey(null)
+          setUnlocked(false)
+        }
+      } catch {
+        if (active) {
+          setVaultKey(null)
           setUnlocked(false)
         }
       } finally {
@@ -120,19 +207,33 @@ export function NotesVaultPage() {
     }
   }, [user])
 
+  // Load & decrypt vault data once unlocked
   useEffect(() => {
-    if (!unlocked || !user) return
+    if (!unlocked || !user || !vaultKey) return
     let active = true
-    async function initData() {
-      if (!user) return
+    const currentUser = user
+    const activeKey = vaultKey
+
+    async function initVaultData() {
       try {
-        const [folderList, noteList] = await Promise.all([
-          listNoteFolders(user.id),
-          listVaultNotes(user.id),
+        const [folderList, rawNotes] = await Promise.all([
+          listNoteFolders(currentUser.id),
+          listVaultNotes(currentUser.id),
         ])
+        const decrypted = await Promise.all(
+          rawNotes.map(async (note) => {
+            const res = await decryptVaultPayload(note.content, activeKey)
+            return {
+              note,
+              payload: res.payload,
+              encrypted: res.encrypted,
+              decryptError: res.decryptError,
+            }
+          }),
+        )
         if (!active) return
         setFolders(folderList)
-        setNotes(noteList)
+        setItems(decrypted)
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : 'Failed to load notes.')
@@ -141,11 +242,34 @@ export function NotesVaultPage() {
         if (active) setLoadingData(false)
       }
     }
-    void initData()
+
+    void initVaultData()
     return () => {
       active = false
     }
-  }, [unlocked, user])
+  }, [unlocked, user, vaultKey])
+
+  // Auto-lock after 5 minutes of inactivity
+  useEffect(() => {
+    if (!unlocked) return
+    let timer = window.setTimeout(() => {
+      handleLockVault()
+    }, AUTO_LOCK_MS)
+
+    const resetTimer = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        handleLockVault()
+      }, AUTO_LOCK_MS)
+    }
+
+    const events = ['mousemove', 'keydown', 'click', 'scroll'] as const
+    events.forEach((evt) => window.addEventListener(evt, resetTimer))
+    return () => {
+      window.clearTimeout(timer)
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer))
+    }
+  }, [unlocked, handleLockVault])
 
   const handleUnlockSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -165,20 +289,21 @@ export function NotesVaultPage() {
         await setVaultPassword(user.id, secretInput)
         const nextHash = await hashSecretPassword(secretInput)
         setExistingHash(nextHash)
-        sessionStorage.setItem(`${UNLOCKED_SESSION_PREFIX}${user.id}`, '1')
-        setUnlocked(true)
-        setSecretInput('')
-        setConfirmSecretInput('')
       } else {
         const enteredHash = await hashSecretPassword(secretInput)
         if (enteredHash !== existingHash) {
           setAuthError('Incorrect secret password.')
           return
         }
-        sessionStorage.setItem(`${UNLOCKED_SESSION_PREFIX}${user.id}`, '1')
-        setUnlocked(true)
-        setSecretInput('')
       }
+
+      const derived = await deriveVaultKey(secretInput, user.id)
+      const exported = await exportVaultKey(derived)
+      sessionStorage.setItem(`${VAULT_KEY_SESSION_PREFIX}${user.id}`, exported)
+      setVaultKey(derived)
+      setUnlocked(true)
+      setSecretInput('')
+      setConfirmSecretInput('')
     } catch (err) {
       setAuthError(
         err instanceof Error ? err.message : 'Could not unlock notes.',
@@ -186,14 +311,6 @@ export function NotesVaultPage() {
     } finally {
       setUnlocking(false)
     }
-  }
-
-  const handleLockVault = () => {
-    if (!user) return
-    sessionStorage.removeItem(`${UNLOCKED_SESSION_PREFIX}${user.id}`)
-    setUnlocked(false)
-    setSecretInput('')
-    setAuthError(null)
   }
 
   const handleCreateFolder = async (e: FormEvent) => {
@@ -219,52 +336,142 @@ export function NotesVaultPage() {
     await loadVaultData()
   }
 
-  const handleSaveNote = async (e: FormEvent) => {
+  const openNewEditor = (kind: 'logins' | 'note' = 'logins') => {
+    setEditingNoteId(null)
+    setEntryKind(kind)
+    setNoteTitle('')
+    setNoteFolderId(
+      activeFolderId !== 'all' && activeFolderId !== 'pinned'
+        ? activeFolderId
+        : '',
+    )
+    setNotePinned(false)
+    setLoginRows([createEmptyLoginRow()])
+    setExtraNotes('')
+    setNoteContent('')
+    setShowEditorPasswords({})
+    setEditorOpen(true)
+  }
+
+  const openEditEditor = (item: DecryptedVaultItem) => {
+    setEditingNoteId(item.note.id)
+    setNoteTitle(item.note.title)
+    setNoteFolderId(item.note.folderId ?? '')
+    setNotePinned(Boolean(item.payload.pinned))
+    setShowEditorPasswords({})
+
+    if (item.payload.kind === 'logins') {
+      setEntryKind('logins')
+      setLoginRows(
+        item.payload.logins.length > 0
+          ? item.payload.logins
+          : [createEmptyLoginRow()],
+      )
+      setExtraNotes(item.payload.notes ?? '')
+      setNoteContent('')
+    } else {
+      setEntryKind('note')
+      setNoteContent(item.payload.text)
+      setLoginRows([createEmptyLoginRow()])
+      setExtraNotes('')
+    }
+    setEditorOpen(true)
+  }
+
+  const handleSaveEntry = async (e: FormEvent) => {
     e.preventDefault()
-    if (!user || !noteTitle.trim() || !noteContent.trim()) return
+    if (!user || !vaultKey || !noteTitle.trim()) return
+
+    let payload: NotePayload
+    if (entryKind === 'logins') {
+      const cleanedRows = loginRows.filter(
+        (r) => r.service.trim() || r.username.trim() || r.password.trim(),
+      )
+      if (cleanedRows.length === 0 && !extraNotes.trim()) {
+        setError('Add at least one login row or extra note.')
+        return
+      }
+      payload = {
+        kind: 'logins',
+        logins: cleanedRows.map((r) => ({
+          id: r.id,
+          service: r.service.trim(),
+          username: r.username.trim(),
+          password: r.password,
+        })),
+        notes: extraNotes.trim() || undefined,
+        pinned: notePinned,
+      }
+    } else {
+      if (!noteContent.trim()) {
+        setError('Please enter note content.')
+        return
+      }
+      payload = {
+        kind: 'note',
+        text: noteContent.trim(),
+        pinned: notePinned,
+      }
+    }
+
     setSavingNote(true)
     setError(null)
     try {
+      const encryptedContent = await encryptVaultPayload(payload, vaultKey)
       await saveVaultNote(user.id, {
         id: editingNoteId ?? undefined,
         folderId: noteFolderId || null,
         title: noteTitle,
-        content: noteContent,
+        content: encryptedContent,
       })
+      setEditorOpen(false)
       setEditingNoteId(null)
-      setNoteTitle('')
-      setNoteContent('')
       setShowSavedPopup(true)
       await loadVaultData()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save note.')
+      setError(err instanceof Error ? err.message : 'Failed to save entry.')
     } finally {
       setSavingNote(false)
     }
   }
 
-  const handleEditNote = (note: VaultNote) => {
-    setEditingNoteId(note.id)
-    setNoteTitle(note.title)
-    setNoteFolderId(note.folderId ?? '')
-    setNoteContent(note.content)
+  const handleTogglePin = async (item: DecryptedVaultItem) => {
+    if (!user || !vaultKey) return
+    const nextPayload: NotePayload = {
+      ...item.payload,
+      pinned: !item.payload.pinned,
+    }
+    try {
+      const encryptedContent = await encryptVaultPayload(nextPayload, vaultKey)
+      await saveVaultNote(user.id, {
+        id: item.note.id,
+        folderId: item.note.folderId,
+        title: item.note.title,
+        content: encryptedContent,
+      })
+      await loadVaultData()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update pin.')
+    }
   }
 
   const handleDeleteNote = async (noteId: string) => {
     if (!user) return
     await deleteVaultNote(user.id, noteId)
     if (editingNoteId === noteId) {
+      setEditorOpen(false)
       setEditingNoteId(null)
-      setNoteTitle('')
-      setNoteContent('')
     }
     await loadVaultData()
   }
 
-  const handleCopyNote = async (note: VaultNote) => {
-    await navigator.clipboard.writeText(note.content)
-    setCopiedId(note.id)
-    setTimeout(() => setCopiedId(null), 1800)
+  const handleCopyText = async (key: string, value: string) => {
+    if (!value) return
+    await navigator.clipboard.writeText(value)
+    setCopiedKey(key)
+    window.setTimeout(() => {
+      setCopiedKey((curr) => (curr === key ? null : curr))
+    }, 1800)
   }
 
   const handleSearchSubmit = (e: FormEvent) => {
@@ -311,6 +518,9 @@ export function NotesVaultPage() {
                 ? 'Enter your secret password to enter'
                 : 'Set a secret password for Notes'}
             </h1>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Your logins and notes are encrypted in your browser with AES-GCM.
+            </p>
 
             {authError && (
               <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950 dark:text-rose-300">
@@ -353,10 +563,10 @@ export function NotesVaultPage() {
               >
                 <Unlock className="h-4 w-4" />
                 {unlocking
-                  ? 'Checking...'
+                  ? 'Decrypting...'
                   : existingHash
-                    ? 'Unlock Notes'
-                    : 'Lock & Enter Notes'}
+                    ? 'Unlock Vault'
+                    : 'Lock & Enter Vault'}
               </Button>
             </form>
           </Card>
@@ -366,42 +576,75 @@ export function NotesVaultPage() {
   }
 
   if (loadingData) {
-    return <LoadingScreen label="Loading notes..." />
+    return <LoadingScreen label="Decrypting vault..." />
   }
 
   const folderNameMap = new Map(folders.map((f) => [f.id, f.name]))
   const q = searchQuery.trim().toLowerCase()
+  const pinnedCount = items.filter((item) => item.payload.pinned).length
 
-  const filteredNotes = notes.filter((note) => {
-    if (activeFolderId !== 'all') {
-      if (activeFolderId === 'unfiled' && note.folderId !== null) return false
-      if (activeFolderId !== 'unfiled' && note.folderId !== activeFolderId) {
+  const filteredItems = items
+    .filter((item) => {
+      if (activeFolderId === 'pinned' && !item.payload.pinned) return false
+      if (
+        activeFolderId !== 'all' &&
+        activeFolderId !== 'pinned' &&
+        item.note.folderId !== activeFolderId
+      ) {
         return false
       }
-    }
-    if (!q) return true
-    const folderLabel = note.folderId
-      ? (folderNameMap.get(note.folderId) ?? '').toLowerCase()
-      : ''
-    return (
-      note.title.toLowerCase().includes(q) ||
-      note.content.toLowerCase().includes(q) ||
-      folderLabel.includes(q)
-    )
-  })
+      if (!q) return true
+      const folderLabel = item.note.folderId
+        ? (folderNameMap.get(item.note.folderId) ?? '').toLowerCase()
+        : ''
+      if (
+        item.note.title.toLowerCase().includes(q) ||
+        folderLabel.includes(q)
+      ) {
+        return true
+      }
+      if (item.payload.kind === 'logins') {
+        const loginMatch = item.payload.logins.some(
+          (l) =>
+            l.service.toLowerCase().includes(q) ||
+            l.username.toLowerCase().includes(q),
+        )
+        const noteMatch = (item.payload.notes ?? '').toLowerCase().includes(q)
+        return loginMatch || noteMatch
+      }
+      return item.payload.text.toLowerCase().includes(q)
+    })
+    .sort((a, b) => {
+      const pinDiff = Number(Boolean(b.payload.pinned)) - Number(Boolean(a.payload.pinned))
+      if (pinDiff !== 0) return pinDiff
+      return b.note.updatedAt.localeCompare(a.note.updatedAt)
+    })
 
   return (
     <div className="space-y-5">
       {/* Header */}
       <div className="animate-fade-up flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Notes</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Notes &amp; Logins
+            </h1>
+            <Badge tone="emerald">
+              <ShieldCheck className="h-3 w-3" />
+              AES-GCM Encrypted
+            </Badge>
+          </div>
           <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-            Save, group in folders, and search your private notes.
+            Store project logins with 1-click copy, masked passwords, and
+            private notes. Auto-locks after 5m idle.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => openNewEditor('logins')}>
+            <Plus className="h-4 w-4" />
+            New Entry
+          </Button>
           <Button
             size="sm"
             variant="secondary"
@@ -412,34 +655,99 @@ export function NotesVaultPage() {
           </Button>
           <Button size="sm" variant="secondary" onClick={handleLockVault}>
             <Lock className="h-4 w-4" />
-            Lock
+            Lock Vault
           </Button>
         </div>
       </div>
 
-      {/* Search Bar + Search Button */}
-      <form
-        onSubmit={handleSearchSubmit}
-        className="animate-fade-up flex flex-wrap items-center gap-2"
-      >
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="search"
-            value={searchDraft}
-            onChange={(e) => {
-              setSearchDraft(e.target.value)
-              setSearchQuery(e.target.value)
-            }}
-            placeholder="Search notes by title, content, or folder..."
-            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
-          />
+      {/* Search Bar + Folder Pills */}
+      <div className="animate-fade-up space-y-3">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="search"
+              value={searchDraft}
+              onChange={(e) => {
+                setSearchDraft(e.target.value)
+                setSearchQuery(e.target.value)
+              }}
+              placeholder="Search by project, service, email, folder, or note..."
+              className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+          <Button type="submit">
+            <Search className="h-4 w-4" />
+            Search
+          </Button>
+        </form>
+
+        {/* Horizontal Folder Pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveFolderId('all')}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+              activeFolderId === 'all'
+                ? 'border-indigo-600 bg-indigo-600 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+            }`}
+          >
+            All ({items.length})
+          </button>
+
+          {pinnedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveFolderId('pinned')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                activeFolderId === 'pinned'
+                  ? 'border-amber-500 bg-amber-500 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <Pin className="h-3 w-3" />
+              Pinned ({pinnedCount})
+            </button>
+          )}
+
+          {folders.map((folder) => {
+            const count = items.filter(
+              (item) => item.note.folderId === folder.id,
+            ).length
+            return (
+              <div
+                key={folder.id}
+                className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  activeFolderId === folder.id
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveFolderId(folder.id)}
+                  className="inline-flex cursor-pointer items-center gap-1.5"
+                >
+                  <Folder className="h-3 w-3" />
+                  {folder.name} ({count})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteFolder(folder.id)}
+                  aria-label={`Delete ${folder.name}`}
+                  className="ml-1 cursor-pointer opacity-70 hover:opacity-100"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            )
+          })}
         </div>
-        <Button type="submit">
-          <Search className="h-4 w-4" />
-          Search
-        </Button>
-      </form>
+      </div>
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950 dark:text-rose-300">
@@ -456,9 +764,10 @@ export function NotesVaultPage() {
             <input
               type="text"
               required
+              autoFocus
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="Folder name (e.g., API Keys, Ideas, Prompts)..."
+              placeholder="Folder name (e.g., Projects, Clients, Personal)..."
               className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
             />
             <Button type="submit" size="sm">
@@ -469,210 +778,508 @@ export function NotesVaultPage() {
         </Card>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        {/* Left: Folders + Note Editor */}
-        <div className="space-y-4 lg:col-span-5">
-          {/* Folders */}
-          <Card className="animate-fade-up space-y-2.5 p-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Folders
-            </h2>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveFolderId('all')}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  activeFolderId === 'all'
-                    ? 'border-indigo-600 bg-indigo-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+      {/* 2-Column Vault Grid */}
+      {filteredItems.length === 0 ? (
+        <Card className="animate-fade-up py-14 text-center">
+          <StickyNote className="mx-auto h-9 w-9 text-slate-400" />
+          <p className="mt-3 text-sm font-medium">No entries found</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Click &ldquo;New Entry&rdquo; to save project logins or private
+            notes.
+          </p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Button size="sm" onClick={() => openNewEditor('logins')}>
+              <KeyRound className="h-4 w-4" />
+              Add Project Logins
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => openNewEditor('note')}
+            >
+              <StickyNote className="h-4 w-4" />
+              Add Quick Note
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {filteredItems.map((item, idx) => {
+            const { note, payload, encrypted } = item
+            const folderLabel = note.folderId
+              ? folderNameMap.get(note.folderId)
+              : null
+
+            return (
+              <Card
+                key={note.id}
+                style={{ animationDelay: `${idx * 35}ms` }}
+                className={`animate-fade-up flex flex-col justify-between space-y-3 transition-all duration-150 hover:border-indigo-300 dark:hover:border-indigo-500 ${
+                  payload.pinned ? 'border-amber-300 dark:border-amber-500/50' : ''
                 }`}
               >
-                All ({notes.length})
-              </button>
-              {folders.map((folder) => {
-                const count = notes.filter(
-                  (n) => n.folderId === folder.id,
-                ).length
-                return (
-                  <div
-                    key={folder.id}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      activeFolderId === folder.id
-                        ? 'border-indigo-600 bg-indigo-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveFolderId(folder.id)}
-                      className="inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Folder className="h-3 w-3" />
-                      {folder.name} ({count})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteFolder(folder.id)}
-                      aria-label={`Delete ${folder.name}`}
-                      className="ml-1 opacity-70 hover:opacity-100 cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          </Card>
-
-          {/* Create / Edit Note */}
-          <Card className="animate-fade-up space-y-3 p-4">
-            <h2 className="text-sm font-semibold">
-              {editingNoteId ? 'Edit Note' : 'New Note'}
-            </h2>
-            <form onSubmit={handleSaveNote} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium">Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={noteTitle}
-                  onChange={(e) => setNoteTitle(e.target.value)}
-                  placeholder="Note title..."
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium">
-                  Folder
-                </label>
-                <SearchableSelect
-                  compact
-                  ariaLabel="Note Folder"
-                  searchPlaceholder="Search folders..."
-                  value={noteFolderId}
-                  onChange={setNoteFolderId}
-                  options={[
-                    { value: '', label: 'No folder' },
-                    ...folders.map((f) => ({
-                      value: f.id,
-                      label: f.name,
-                    })),
-                  ]}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium">Content *</label>
-                <textarea
-                  rows={5}
-                  required
-                  value={noteContent}
-                  onChange={(e) => setNoteContent(e.target.value)}
-                  placeholder="Write your note..."
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2">
-                {editingNoteId && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setEditingNoteId(null)
-                      setNoteTitle('')
-                      setNoteContent('')
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                )}
-                <Button type="submit" disabled={savingNote}>
-                  <Plus className="h-4 w-4" />
-                  {savingNote
-                    ? 'Saving...'
-                    : editingNoteId
-                      ? 'Update Note'
-                      : 'Save Note'}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-
-        {/* Right: Saved Notes List */}
-        <div className="space-y-3 lg:col-span-7">
-          {filteredNotes.length === 0 ? (
-            <Card className="animate-fade-up py-12 text-center">
-              <StickyNote className="mx-auto h-8 w-8 text-slate-400" />
-              <p className="mt-3 text-sm font-medium">No notes found</p>
-            </Card>
-          ) : (
-            filteredNotes.map((note, idx) => {
-              const folderLabel = note.folderId
-                ? folderNameMap.get(note.folderId)
-                : null
-              return (
-                <Card
-                  key={note.id}
-                  style={{ animationDelay: `${idx * 40}ms` }}
-                  className="animate-fade-up space-y-2 transition-all duration-150 hover:border-indigo-300 dark:hover:border-indigo-500"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-3">
+                  {/* Card Header */}
+                  <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold">{note.title}</h3>
+                      <h3 className="text-base font-semibold tracking-tight">
+                        {note.title}
+                      </h3>
                       {folderLabel && (
                         <Badge tone="indigo">
                           <Folder className="h-3 w-3" />
                           {folderLabel}
                         </Badge>
                       )}
+                      {encrypted ? (
+                        <Badge tone="emerald">
+                          <ShieldCheck className="h-3 w-3" />
+                          Encrypted
+                        </Badge>
+                      ) : (
+                        <Badge tone="amber">Legacy Plaintext</Badge>
+                      )}
                     </div>
-                    <div className="flex items-center gap-1">
+
+                    <div className="flex shrink-0 items-center gap-1">
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => handleEditNote(note)}
-                        aria-label="Edit note"
+                        onClick={() => void handleTogglePin(item)}
+                        aria-label={payload.pinned ? 'Unpin' : 'Pin to top'}
+                      >
+                        <Pin
+                          className={`h-3.5 w-3.5 ${
+                            payload.pinned
+                              ? 'fill-amber-500 text-amber-500'
+                              : 'text-slate-400'
+                          }`}
+                        />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openEditEditor(item)}
+                        aria-label="Edit entry"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </Button>
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => void handleCopyNote(note)}
-                        aria-label="Copy note"
-                      >
-                        {copiedId === note.id ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
                         onClick={() => void handleDeleteNote(note.id)}
-                        aria-label="Delete note"
+                        aria-label="Delete entry"
                       >
                         <Trash2 className="h-3.5 w-3.5 text-rose-500" />
                       </Button>
                     </div>
                   </div>
-                  <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">
-                    {note.content}
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    Updated {new Date(note.updatedAt).toLocaleString()}
-                  </p>
-                </Card>
-              )
-            })
-          )}
+
+                  {/* Card Body */}
+                  {payload.kind === 'logins' ? (
+                    <div className="space-y-2">
+                      {payload.logins.map((row) => {
+                        const rowPwdKey = `${note.id}:${row.id}:pwd`
+                        const rowUserKey = `${note.id}:${row.id}:user`
+                        const isRevealed = Boolean(revealedPasswords[rowPwdKey])
+                        return (
+                          <div
+                            key={row.id}
+                            className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950"
+                          >
+                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+                                <KeyRound className="h-3 w-3" />
+                                {row.service || 'Login'}
+                              </span>
+                            </div>
+
+                            {row.username && (
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="truncate font-mono text-slate-700 dark:text-slate-300">
+                                  {row.username}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopyText(rowUserKey, row.username)
+                                  }
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
+                                >
+                                  {copiedKey === rowUserKey ? (
+                                    <>
+                                      <Check className="h-3 w-3 text-emerald-500" />
+                                      Copied
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3 w-3" />
+                                      User
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            )}
+
+                            {row.password && (
+                              <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                                <span className="truncate font-mono text-slate-700 dark:text-slate-300">
+                                  {isRevealed ? row.password : '••••••••••••'}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRevealedPasswords((prev) => ({
+                                        ...prev,
+                                        [rowPwdKey]: !prev[rowPwdKey],
+                                      }))
+                                    }
+                                    aria-label={
+                                      isRevealed
+                                        ? 'Hide password'
+                                        : 'Show password'
+                                    }
+                                    className="cursor-pointer rounded p-1 text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
+                                  >
+                                    {isRevealed ? (
+                                      <EyeOff className="h-3 w-3" />
+                                    ) : (
+                                      <Eye className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCopyText(rowPwdKey, row.password)
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
+                                  >
+                                    {copiedKey === rowPwdKey ? (
+                                      <>
+                                        <Check className="h-3 w-3 text-emerald-500" />
+                                        Copied
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3 w-3" />
+                                        Pass
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+
+                      {payload.notes && (
+                        <p className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                          {payload.notes}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">
+                        {payload.text}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyText(`note:${note.id}`, payload.text)
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                      >
+                        {copiedKey === `note:${note.id}` ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-500" />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copy Note
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-400 dark:border-slate-800">
+                  Updated {new Date(note.updatedAt).toLocaleString()}
+                </p>
+              </Card>
+            )
+          })}
         </div>
-      </div>
+      )}
+
+      {/* Spacious Modal Editor */}
+      {editorOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+          <div className="animate-pop-in max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">
+                  {editingNoteId ? 'Edit Vault Entry' : 'New Vault Entry'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Encrypted client-side before saving to your vault.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditorOpen(false)}
+                aria-label="Close editor"
+                className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Type Switcher */}
+            <div className="mt-4 inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+              <button
+                type="button"
+                onClick={() => setEntryKind('logins')}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  entryKind === 'logins'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Project Logins
+              </button>
+              <button
+                type="button"
+                onClick={() => setEntryKind('note')}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  entryKind === 'note'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                <StickyNote className="h-3.5 w-3.5" />
+                Quick Note
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEntry} className="mt-4 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium">Title *</label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={noteTitle}
+                    onChange={(e) => setNoteTitle(e.target.value)}
+                    placeholder="e.g., Hera Logistics, ProjectPilot..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium">
+                    Folder
+                  </label>
+                  <SearchableSelect
+                    compact
+                    ariaLabel="Note Folder"
+                    searchPlaceholder="Search folders..."
+                    value={noteFolderId}
+                    onChange={setNoteFolderId}
+                    options={[
+                      { value: '', label: 'No folder' },
+                      ...folders.map((f) => ({
+                        value: f.id,
+                        label: f.name,
+                      })),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={notePinned}
+                  onChange={(e) => setNotePinned(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <Pin className="h-3.5 w-3.5 text-amber-500" />
+                Pin this entry to the top
+              </label>
+
+              {entryKind === 'logins' ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Login Credentials
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        setLoginRows((rows) => [...rows, createEmptyLoginRow()])
+                      }
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Row
+                    </Button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {loginRows.map((row) => {
+                      const showPwd = Boolean(showEditorPasswords[row.id])
+                      return (
+                        <div
+                          key={row.id}
+                          className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-950"
+                        >
+                          <div className="sm:col-span-3">
+                            <input
+                              type="text"
+                              value={row.service}
+                              onChange={(e) =>
+                                setLoginRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id
+                                      ? { ...r, service: e.target.value }
+                                      : r,
+                                  ),
+                                )
+                              }
+                              placeholder="Service (Vercel, DB...)"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                            />
+                          </div>
+                          <div className="sm:col-span-4">
+                            <input
+                              type="text"
+                              value={row.username}
+                              onChange={(e) =>
+                                setLoginRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id
+                                      ? { ...r, username: e.target.value }
+                                      : r,
+                                  ),
+                                )
+                              }
+                              placeholder="Email / Username"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                            />
+                          </div>
+                          <div className="relative sm:col-span-4">
+                            <input
+                              type={showPwd ? 'text' : 'password'}
+                              value={row.password}
+                              onChange={(e) =>
+                                setLoginRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id
+                                      ? { ...r, password: e.target.value }
+                                      : r,
+                                  ),
+                                )
+                              }
+                              placeholder="Password / PIN"
+                              className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-2.5 pr-8 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShowEditorPasswords((prev) => ({
+                                  ...prev,
+                                  [row.id]: !prev[row.id],
+                                }))
+                              }
+                              aria-label={
+                                showPwd ? 'Hide password' : 'Show password'
+                              }
+                              className="absolute right-2 top-1.5 cursor-pointer text-slate-400 hover:text-slate-600"
+                            >
+                              {showPwd ? (
+                                <EyeOff className="h-3.5 w-3.5" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                          <div className="flex items-center justify-end sm:col-span-1">
+                            <button
+                              type="button"
+                              disabled={loginRows.length === 1}
+                              onClick={() =>
+                                setLoginRows((prev) =>
+                                  prev.filter((r) => r.id !== row.id),
+                                )
+                              }
+                              aria-label="Remove row"
+                              className="cursor-pointer rounded p-1 text-slate-400 hover:text-rose-500 disabled:opacity-30"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium">
+                      Extra Notes (optional)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={extraNotes}
+                      onChange={(e) => setExtraNotes(e.target.value)}
+                      placeholder="Client contact, recovery notes, or environment details..."
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium">Content *</label>
+                  <textarea
+                    rows={8}
+                    required
+                    value={noteContent}
+                    onChange={(e) => setNoteContent(e.target.value)}
+                    placeholder="Write your private note..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setEditorOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingNote}>
+                  <ShieldCheck className="h-4 w-4" />
+                  {savingNote
+                    ? 'Encrypting...'
+                    : editingNoteId
+                      ? 'Save Encrypted Changes'
+                      : 'Encrypt & Save'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <SheruPopup
         pose={showSavedPopup ? 'thinking' : null}

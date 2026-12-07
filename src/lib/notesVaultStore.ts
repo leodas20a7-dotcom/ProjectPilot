@@ -8,6 +8,32 @@ export interface NoteFolder {
   createdAt: string
 }
 
+export interface LoginEntry {
+  id: string
+  service: string
+  username: string
+  password: string
+}
+
+export type NotePayload =
+  | {
+      kind: 'logins'
+      logins: LoginEntry[]
+      notes?: string
+      pinned?: boolean
+    }
+  | {
+      kind: 'note'
+      text: string
+      pinned?: boolean
+    }
+
+export interface DecryptedNoteResult {
+  payload: NotePayload
+  encrypted: boolean
+  decryptError?: boolean
+}
+
 export interface VaultNote {
   id: string
   userId: string
@@ -21,6 +47,25 @@ export interface VaultNote {
 const FOLDERS_KEY = 'projectpilot:note_folders'
 const NOTES_KEY = 'projectpilot:user_notes'
 const PIN_HASH_PREFIX = 'projectpilot:notes_pin_hash:'
+const ENC_PREFIX = 'ppvault:v1:'
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i])
+  }
+  return btoa(binary)
+}
+
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(b64)
+  const buf = new ArrayBuffer(binary.length)
+  const bytes = new Uint8Array(buf)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
 
 /** Hash secret password client-side with SHA-256 before storing/comparing. */
 export async function hashSecretPassword(secret: string): Promise<string> {
@@ -29,6 +74,117 @@ export async function hashSecretPassword(secret: string): Promise<string> {
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
+}
+
+/** Derive an AES-GCM 256-bit key in memory from the user's secret password. */
+export async function deriveVaultKey(
+  secret: string,
+  userId: string,
+): Promise<CryptoKey> {
+  const enc = new TextEncoder()
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  )
+  return crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: enc.encode(`${userId}:projectpilot-vault-v1`),
+      iterations: 100_000,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    true,
+    ['encrypt', 'decrypt'],
+  )
+}
+
+/** Export AES-GCM key to base64 for temporary sessionStorage use. */
+export async function exportVaultKey(key: CryptoKey): Promise<string> {
+  const raw = await crypto.subtle.exportKey('raw', key)
+  return bytesToBase64(new Uint8Array(raw))
+}
+
+/** Import AES-GCM key from base64 stored in sessionStorage. */
+export async function importVaultKey(rawBase64: string): Promise<CryptoKey> {
+  const bytes = base64ToBytes(rawBase64)
+  return crypto.subtle.importKey(
+    'raw',
+    bytes,
+    { name: 'AES-GCM', length: 256 },
+    true,
+    ['encrypt', 'decrypt'],
+  )
+}
+
+/** Encrypt a structured note or login payload client-side using AES-GCM. */
+export async function encryptVaultPayload(
+  payload: NotePayload,
+  key: CryptoKey,
+): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const encoded = new TextEncoder().encode(JSON.stringify(payload))
+  const cipherBuffer = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    encoded,
+  )
+  return `${ENC_PREFIX}${JSON.stringify({
+    iv: bytesToBase64(iv),
+    data: bytesToBase64(new Uint8Array(cipherBuffer)),
+  })}`
+}
+
+/** Decrypt an encrypted vault payload, or parse legacy plaintext notes safely. */
+export async function decryptVaultPayload(
+  rawContent: string,
+  key: CryptoKey | null,
+): Promise<DecryptedNoteResult> {
+  if (!rawContent.startsWith(ENC_PREFIX)) {
+    return {
+      payload: { kind: 'note', text: rawContent },
+      encrypted: false,
+    }
+  }
+
+  if (!key) {
+    return {
+      payload: {
+        kind: 'note',
+        text: 'Locked entry — unlock with your secret password to view.',
+      },
+      encrypted: true,
+      decryptError: true,
+    }
+  }
+
+  try {
+    const parsed = JSON.parse(rawContent.slice(ENC_PREFIX.length)) as {
+      iv: string
+      data: string
+    }
+    const plainBuffer = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: base64ToBytes(parsed.iv) },
+      key,
+      base64ToBytes(parsed.data),
+    )
+    const json = new TextDecoder().decode(plainBuffer)
+    const payload = JSON.parse(json) as NotePayload
+    return { payload, encrypted: true }
+  } catch {
+    return {
+      payload: {
+        kind: 'note',
+        text: 'Unable to decrypt this entry with the current vault key.',
+      },
+      encrypted: true,
+      decryptError: true,
+    }
+  }
 }
 
 export async function getVaultPasswordHash(
