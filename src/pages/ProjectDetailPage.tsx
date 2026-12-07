@@ -11,6 +11,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { SheruPopup } from '@/components/ui/SheruPopup'
@@ -54,6 +55,8 @@ export function ProjectDetailPage() {
   const isJustCreated = searchParams.get('created') === '1'
   const { user } = useAuth()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingContextId, setPendingContextId] = useState<string | null>(null)
+  const [deletingContext, setDeletingContext] = useState(false)
 
   const [project, setProject] = useState<Project | null>(null)
   const [contextItems, setContextItems] = useState<ProjectContextItem[]>([])
@@ -140,10 +143,16 @@ export function ProjectDetailPage() {
     await loadAll()
   }
 
-  const handleDeleteContext = async (contextId: string) => {
-    if (!user) return
-    await deleteProjectContext(user.id, contextId)
-    await loadAll()
+  const handleConfirmDeleteContext = async () => {
+    if (!user || !pendingContextId) return
+    setDeletingContext(true)
+    try {
+      await deleteProjectContext(user.id, pendingContextId)
+      setPendingContextId(null)
+      await loadAll()
+    } finally {
+      setDeletingContext(false)
+    }
   }
 
   const handleSaveSettings = async (e: FormEvent) => {
@@ -451,7 +460,7 @@ export function ProjectDetailPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => void handleDeleteContext(item.id)}
+                        onClick={() => setPendingContextId(item.id)}
                         aria-label="Delete context item"
                       >
                         <Trash2 className="h-3.5 w-3.5 text-rose-500" />
@@ -655,6 +664,14 @@ export function ProjectDetailPage() {
           </Card>
         </div>
       )}
+      <ConfirmDeleteModal
+        open={Boolean(pendingContextId)}
+        title="Delete context item?"
+        description="Are you sure you want to delete this context item?"
+        deleting={deletingContext}
+        onCancel={() => setPendingContextId(null)}
+        onConfirm={() => void handleConfirmDeleteContext()}
+      />
     </div>
   )
 }

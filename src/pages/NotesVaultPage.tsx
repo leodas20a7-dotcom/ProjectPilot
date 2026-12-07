@@ -20,6 +20,7 @@ import {
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { useAuth } from '@/context/useAuth'
@@ -1364,47 +1365,18 @@ export function NotesVaultPage() {
         </div>
       )}
 
-      {/* Delete Confirmation Yes / No Modal */}
-      {pendingDelete && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 p-4"
-          onClick={() => !deleting && setPendingDelete(null)}
-        >
-          <div
-            className="animate-pop-in w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-base font-semibold tracking-tight">
-              Delete &ldquo;{pendingDelete.label}&rdquo;?
-            </h2>
-            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-              {pendingDelete.type === 'folder'
-                ? 'Are you sure? Notes inside will remain unfiled.'
-                : 'Are you sure you want to delete this entry?'}
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={deleting}
-                onClick={() => setPendingDelete(null)}
-              >
-                No
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="danger"
-                disabled={deleting}
-                onClick={() => void handleConfirmDelete()}
-              >
-                {deleting ? 'Deleting...' : 'Yes'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDeleteModal
+        open={Boolean(pendingDelete)}
+        title={pendingDelete ? `Delete "${pendingDelete.label}"?` : ''}
+        description={
+          pendingDelete?.type === 'folder'
+            ? 'Are you sure? Notes inside will remain unfiled.'
+            : 'Are you sure you want to delete this entry?'
+        }
+        deleting={deleting}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   )
 }

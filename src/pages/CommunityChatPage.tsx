@@ -3,6 +3,7 @@ import { MessagesSquare, Reply, Send, Trash2, X } from 'lucide-react'
 import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { useAuth } from '@/context/useAuth'
@@ -55,6 +56,8 @@ export function CommunityChatPage() {
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -122,10 +125,16 @@ export function CommunityChatPage() {
     }
   }
 
-  const handleDelete = async (messageId: string) => {
-    if (!user) return
-    await deleteChatMessage(user.id, messageId)
-    setMessages((prev) => prev.filter((m) => m.id !== messageId))
+  const handleConfirmDelete = async () => {
+    if (!user || !pendingDeleteId) return
+    setDeleting(true)
+    try {
+      await deleteChatMessage(user.id, pendingDeleteId)
+      setMessages((prev) => prev.filter((m) => m.id !== pendingDeleteId))
+      setPendingDeleteId(null)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const handleMention = (name: string) => {
@@ -282,7 +291,7 @@ export function CommunityChatPage() {
                       {isOwn && (
                         <button
                           type="button"
-                          onClick={() => void handleDelete(msg.id)}
+                          onClick={() => setPendingDeleteId(msg.id)}
                           aria-label="Delete message"
                           className="opacity-75 transition-opacity hover:opacity-100 cursor-pointer"
                         >
@@ -374,6 +383,15 @@ export function CommunityChatPage() {
           </Button>
         </form>
       </Card>
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteId)}
+        title="Delete message?"
+        description="Are you sure you want to delete this message?"
+        deleting={deleting}
+        onCancel={() => setPendingDeleteId(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   )
 }

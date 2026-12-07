@@ -13,6 +13,7 @@ import {
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { SheruMascot } from '@/components/ui/SheruMascot'
@@ -88,6 +89,11 @@ export function PromptStudioPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [pendingDeleteNote, setPendingDeleteNote] = useState<{
+    id: string
+    title: string
+  } | null>(null)
+  const [deletingNote, setDeletingNote] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
 
   const selectedProject =
@@ -260,10 +266,16 @@ export function PromptStudioPage() {
     await refreshLibrary()
   }
 
-  const handleDeleteNote = async (noteId: string) => {
-    if (!user) return
-    await deletePromptNote(user.id, noteId)
-    await refreshLibrary()
+  const handleConfirmDeleteNote = async () => {
+    if (!user || !pendingDeleteNote) return
+    setDeletingNote(true)
+    try {
+      await deletePromptNote(user.id, pendingDeleteNote.id)
+      setPendingDeleteNote(null)
+      await refreshLibrary()
+    } finally {
+      setDeletingNote(false)
+    }
   }
 
   const handleUseNote = (note: PromptNote) => {
@@ -558,7 +570,12 @@ export function PromptStudioPage() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => void handleDeleteNote(note.id)}
+                            onClick={() =>
+                              setPendingDeleteNote({
+                                id: note.id,
+                                title: note.title,
+                              })
+                            }
                             aria-label="Delete note"
                           >
                             <Trash2 className="h-3.5 w-3.5 text-rose-500" />
@@ -716,6 +733,16 @@ export function PromptStudioPage() {
           />
         </Card>
       </div>
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteNote)}
+        title={
+          pendingDeleteNote ? `Delete "${pendingDeleteNote.title}"?` : ''
+        }
+        description="Are you sure you want to delete this note?"
+        deleting={deletingNote}
+        onCancel={() => setPendingDeleteNote(null)}
+        onConfirm={() => void handleConfirmDeleteNote()}
+      />
     </div>
   )
 }
