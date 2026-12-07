@@ -501,7 +501,7 @@ export function NotesVaultPage() {
         <div className="animate-pop-in flex w-full max-w-md flex-col items-center">
           <div className="relative z-10 -mb-5 h-52 w-52">
             <img
-              src="/assets/sheru/sheru-lord-greet.png"
+              src="/assets/sheru/sheru-vault-guard.png"
               alt="Sheru Bhai guarding notes"
               className={`absolute inset-0 h-full w-full select-none object-contain transition-all duration-300 ease-out ${
                 passwordFocused ? 'scale-95 opacity-0' : 'scale-100 opacity-100'
@@ -635,20 +635,27 @@ export function NotesVaultPage() {
     <div className="space-y-5">
       {/* Header */}
       <div className="animate-fade-up flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Notes &amp; Logins
-            </h1>
-            <Badge tone="emerald">
-              <ShieldCheck className="h-3 w-3" />
-              AES-GCM Encrypted
-            </Badge>
+        <div className="flex items-center gap-3">
+          <img
+            src="/assets/sheru/sheru-vault-unlock.png"
+            alt="Sheru Bhai holding vault key"
+            className="hidden h-12 w-12 shrink-0 select-none rounded-xl border border-indigo-200 bg-indigo-50 object-contain p-0.5 sm:block dark:border-indigo-500/30 dark:bg-indigo-950"
+          />
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-semibold tracking-tight">
+                Notes &amp; Logins
+              </h1>
+              <Badge tone="emerald">
+                <ShieldCheck className="h-3 w-3" />
+                AES-GCM Encrypted
+              </Badge>
+            </div>
+            <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+              Store project logins with 1-click copy, masked passwords, and
+              private notes. Auto-locks after 5m idle.
+            </p>
           </div>
-          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-            Store project logins with 1-click copy, masked passwords, and
-            private notes. Auto-locks after 5m idle.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
