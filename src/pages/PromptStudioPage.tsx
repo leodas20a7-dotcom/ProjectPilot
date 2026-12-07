@@ -3,14 +3,15 @@ import {
   BookmarkPlus,
   Check,
   Copy,
+  Eye,
   History,
   Plus,
   Save,
   Sparkles,
   StickyNote,
   Trash2,
+  X,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
@@ -19,10 +20,8 @@ import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { SheruMascot } from '@/components/ui/SheruMascot'
 import { useAuth } from '@/context/useAuth'
 import { useWorkspace } from '@/context/useWorkspace'
-import { getRiskTone } from '@/lib/badgeTones'
 import { listProjectContext, listProjects } from '@/lib/projectStore'
 import {
-  analyzeMissingInformation,
   generateStructuredPrompt,
   runPromptQualityChecks,
 } from '@/lib/promptEngine'
@@ -65,7 +64,9 @@ export function PromptStudioPage() {
   )
   const [savedPrompts, setSavedPrompts] = useState<SavedPrompt[]>([])
   const [promptNotes, setPromptNotes] = useState<PromptNote[]>([])
+  const [libraryOpen, setLibraryOpen] = useState(false)
   const [libraryTab, setLibraryTab] = useState<'notes' | 'saved'>('notes')
+  const [viewingNote, setViewingNote] = useState<PromptNote | null>(null)
 
   // Reusable note form
   const [showNewNote, setShowNewNote] = useState(false)
@@ -75,9 +76,6 @@ export function PromptStudioPage() {
 
   // Generator input & output
   const [userRequest, setUserRequest] = useState('')
-  const [clarificationAnswers, setClarificationAnswers] = useState<
-    Record<string, string>
-  >({})
   const [generating, setGenerating] = useState(false)
 
   const [activePromptId, setActivePromptId] = useState<string | null>(null)
@@ -153,16 +151,6 @@ export function PromptStudioPage() {
     }
   }, [user, selectedProjectId])
 
-  const liveAnalysis =
-    userRequest.trim().length > 0
-      ? analyzeMissingInformation({
-          project: selectedProject,
-          contextItems,
-          userRequest,
-          taskCategory,
-        })
-      : { missingInformation: [], clarifyingQuestions: [] }
-
   const handleGenerate = async () => {
     if (!userRequest.trim()) return
     setGenerating(true)
@@ -176,7 +164,7 @@ export function PromptStudioPage() {
         targetAgent,
         mode,
         detailLevel: mode === 'beginner' ? 'detailed' : 'concise',
-        clarificationAnswers,
+        clarificationAnswers: {},
       })
       setResult(generated)
       setPromptTitle(generated.taskTitle)
@@ -283,6 +271,8 @@ export function PromptStudioPage() {
     setEditedText(note.content)
     setUserRequest(note.content)
     setStatusMessage(`Loaded "${note.title}"`)
+    setLibraryOpen(false)
+    setViewingNote(null)
   }
 
   const handleLoadSaved = async (saved: SavedPrompt) => {
@@ -308,6 +298,7 @@ export function PromptStudioPage() {
     })
     setEditedText(latest.renderedText)
     setStatusMessage(`Loaded v${latest.versionNumber}`)
+    setLibraryOpen(false)
   }
 
   if (initialLoading) {
@@ -316,317 +307,122 @@ export function PromptStudioPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Prompt Studio
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Generate structured prompts and save reusable prompt notes.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Prompt Studio</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setLibraryTab('notes')
+              setLibraryOpen(true)
+            }}
+          >
+            <StickyNote className="h-4 w-4" />
+            My Notes ({promptNotes.length})
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setLibraryTab('saved')
+              setLibraryOpen(true)
+            }}
+          >
+            <History className="h-4 w-4" />
+            Saved ({savedPrompts.length})
+          </Button>
         </div>
-        <Badge tone={mode === 'beginner' ? 'emerald' : 'indigo'}>
-          {mode === 'beginner' ? 'Beginner' : 'Advanced'}
-        </Badge>
       </div>
 
       {/* Crisp 2-Column Workspace */}
       <div className="grid items-start gap-4 lg:grid-cols-12">
-        {/* Left: Generator + Reusable Notes & Saved */}
-        <div className="space-y-4 lg:col-span-5">
-          <Card className="space-y-3.5 p-4">
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Project
-                </label>
-                <SearchableSelect
-                  compact
-                  ariaLabel="Project"
-                  searchPlaceholder="Search projects..."
-                  value={selectedProjectId}
-                  onChange={setSelectedProjectId}
-                  options={[
-                    { value: '', label: 'No project' },
-                    ...projects.map((p) => ({
-                      value: p.id,
-                      label: p.name,
-                    })),
-                  ]}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Category
-                </label>
-                <SearchableSelect
-                  compact
-                  ariaLabel="Task Category"
-                  searchPlaceholder="Search categories..."
-                  value={taskCategory}
-                  onChange={(val) => setTaskCategory(val as TaskCategory)}
-                  options={TASK_CATEGORIES.map((cat) => ({
-                    value: cat.value,
-                    label: cat.label,
-                  }))}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Agent
-                </label>
-                <SearchableSelect
-                  compact
-                  ariaLabel="Target Agent"
-                  searchPlaceholder="Search agents..."
-                  value={targetAgent}
-                  onChange={(val) => setTargetAgent(val as TargetAgent)}
-                  options={TARGET_AGENTS.map((a) => ({
-                    value: a.value,
-                    label: a.label,
-                  }))}
-                />
-              </div>
+        {/* Left: Generator */}
+        <Card className="space-y-3.5 p-4 lg:col-span-5">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Project
+              </label>
+              <SearchableSelect
+                compact
+                ariaLabel="Project"
+                searchPlaceholder="Search..."
+                value={selectedProjectId}
+                onChange={setSelectedProjectId}
+                options={[
+                  { value: '', label: 'No project' },
+                  ...projects.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  })),
+                ]}
+              />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                What do you want to build or fix?
+                Category
               </label>
-              <textarea
-                rows={5}
-                value={userRequest}
-                onChange={(e) => setUserRequest(e.target.value)}
-                placeholder="e.g., Add password reset flow or investigate checkout 500 error..."
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+              <SearchableSelect
+                compact
+                ariaLabel="Task Category"
+                searchPlaceholder="Search..."
+                value={taskCategory}
+                onChange={(val) => setTaskCategory(val as TaskCategory)}
+                options={TASK_CATEGORIES.map((cat) => ({
+                  value: cat.value,
+                  label: cat.label,
+                }))}
               />
             </div>
 
-            {liveAnalysis.clarifyingQuestions.length > 0 && (
-              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 dark:border-amber-500/30 dark:bg-amber-950">
-                <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                  Clarify (Optional)
-                </p>
-                {liveAnalysis.clarifyingQuestions.slice(0, 2).map((q) => (
-                  <input
-                    key={q}
-                    type="text"
-                    value={clarificationAnswers[q] ?? ''}
-                    onChange={(e) =>
-                      setClarificationAnswers((prev) => ({
-                        ...prev,
-                        [q]: e.target.value,
-                      }))
-                    }
-                    placeholder={q}
-                    className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                  />
-                ))}
-              </div>
-            )}
-
-            <Button
-              className="w-full"
-              disabled={generating || userRequest.trim().length < 3}
-              onClick={() => void handleGenerate()}
-            >
-              <Sparkles className="h-4 w-4" />
-              {generating ? 'Generating...' : 'Generate Prompt'}
-            </Button>
-          </Card>
-
-          {/* Reusable Notes & Saved Prompts Library */}
-          <Card className="space-y-3 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setLibraryTab('notes')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                    libraryTab === 'notes'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <StickyNote className="h-3 w-3" />
-                  My Notes ({promptNotes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLibraryTab('saved')}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                    libraryTab === 'saved'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Saved ({savedPrompts.length})
-                </button>
-              </div>
-
-              {libraryTab === 'notes' && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setShowNewNote((v) => !v)}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  New Note
-                </Button>
-              )}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Agent
+              </label>
+              <SearchableSelect
+                compact
+                ariaLabel="Target Agent"
+                searchPlaceholder="Search..."
+                value={targetAgent}
+                onChange={(val) => setTargetAgent(val as TargetAgent)}
+                options={TARGET_AGENTS.map((a) => ({
+                  value: a.value,
+                  label: a.label,
+                }))}
+              />
             </div>
+          </div>
 
-            {libraryTab === 'notes' && showNewNote && (
-              <form
-                onSubmit={handleCreateNote}
-                className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40"
-              >
-                <input
-                  type="text"
-                  required
-                  value={noteTitle}
-                  onChange={(e) => setNoteTitle(e.target.value)}
-                  placeholder="Title (e.g., Security RLS Check)"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                />
-                <textarea
-                  rows={3}
-                  required
-                  value={noteContent}
-                  onChange={(e) => setNoteContent(e.target.value)}
-                  placeholder="Write your regular prompt or reusable note..."
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                />
-                <input
-                  type="text"
-                  value={noteHint}
-                  onChange={(e) => setNoteHint(e.target.value)}
-                  placeholder="Short note (optional)"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                />
-                <div className="flex justify-end gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setShowNewNote(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm">
-                    Save Note
-                  </Button>
-                </div>
-              </form>
-            )}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+              Prompt
+            </label>
+            <textarea
+              rows={9}
+              value={userRequest}
+              onChange={(e) => setUserRequest(e.target.value)}
+              placeholder="Describe task..."
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
 
-            {libraryTab === 'notes' ? (
-              promptNotes.length === 0 ? (
-                <p className="py-3 text-center text-xs text-slate-500">
-                  Save regular prompts and notes here to reuse anytime.
-                </p>
-              ) : (
-                <div className="max-h-56 space-y-2 overflow-y-auto">
-                  {promptNotes.map((note) => (
-                    <div
-                      key={note.id}
-                      className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold">
-                            {note.title}
-                          </p>
-                          {note.notes && (
-                            <p className="truncate text-[11px] text-slate-500">
-                              {note.notes}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => handleUseNote(note)}
-                          >
-                            Use
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              void handleCopyText(note.content, note.id)
-                            }
-                            aria-label="Copy note"
-                          >
-                            {copiedId === note.id ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-500" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setPendingDeleteNote({
-                                id: note.id,
-                                title: note.title,
-                              })
-                            }
-                            aria-label="Delete note"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                          </Button>
-                        </div>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-600 dark:text-slate-400">
-                        {note.content}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )
-            ) : savedPrompts.length === 0 ? (
-              <p className="py-3 text-center text-xs text-slate-500">
-                No saved generated prompts yet.
-              </p>
-            ) : (
-              <div className="max-h-56 space-y-1.5 overflow-y-auto">
-                {savedPrompts.map((sp) => (
-                  <button
-                    key={sp.id}
-                    type="button"
-                    onClick={() => void handleLoadSaved(sp)}
-                    className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                      activePromptId === sp.id
-                        ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15'
-                        : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <span className="truncate font-medium">{sp.title}</span>
-                    <span className="ml-2 shrink-0 text-[11px] text-slate-400">
-                      {sp.targetAgent}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Card>
-        </div>
+          <Button
+            className="w-full"
+            disabled={generating || userRequest.trim().length < 3}
+            onClick={() => void handleGenerate()}
+          >
+            <Sparkles className="h-4 w-4" />
+            {generating ? 'Generating...' : 'Generate Prompt'}
+          </Button>
+        </Card>
 
         {/* Right: Generated Prompt Output */}
         <Card className="space-y-3 p-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold">Prompt Output</h2>
-              {result && (
-                <Badge tone={getRiskTone(result.riskLevel)}>
-                  {result.riskLevel} risk
-                </Badge>
-              )}
+              <h2 className="text-sm font-semibold">Output</h2>
               {statusMessage && (
                 <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                   {statusMessage}
@@ -667,7 +463,6 @@ export function PromptStudioPage() {
                 variant="secondary"
                 disabled={!editedText}
                 onClick={() => void handleSaveOutputAsNote()}
-                title="Save as reusable note"
               >
                 <BookmarkPlus className="h-3.5 w-3.5 text-indigo-500" />
                 Save Note
@@ -689,15 +484,15 @@ export function PromptStudioPage() {
             type="text"
             value={promptTitle}
             onChange={(e) => setPromptTitle(e.target.value)}
-            placeholder="Prompt title (optional)..."
+            placeholder="Title"
             className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
           />
 
           {generating && (
             <div className="flex items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-500/30 dark:bg-indigo-950">
-              <SheruMascot pose="thinking" size="sm" />
+              <SheruMascot pose="done" size="sm" />
               <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
-                Crafting structured prompt...
+                Generating...
               </p>
             </div>
           )}
@@ -715,7 +510,7 @@ export function PromptStudioPage() {
                   <button
                     type="button"
                     onClick={() => setEditedText(v.renderedText)}
-                    className="text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                    className="cursor-pointer text-indigo-600 hover:underline dark:text-indigo-400"
                   >
                     Load
                   </button>
@@ -725,14 +520,275 @@ export function PromptStudioPage() {
           )}
 
           <textarea
-            rows={18}
+            rows={17}
             value={editedText}
             onChange={(e) => setEditedText(e.target.value)}
-            placeholder="Your generated or loaded prompt will appear here..."
+            placeholder="Output..."
             className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-950"
           />
         </Card>
       </div>
+
+      {/* My Notes & Saved Prompts Modal */}
+      {libraryOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => setLibraryOpen(false)}
+        >
+          <div
+            className="animate-pop-in max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setLibraryTab('notes')}
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium ${
+                    libraryTab === 'notes'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <StickyNote className="h-3.5 w-3.5" />
+                  My Notes ({promptNotes.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLibraryTab('saved')}
+                  className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium ${
+                    libraryTab === 'saved'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Saved ({savedPrompts.length})
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {libraryTab === 'notes' && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setShowNewNote((v) => !v)}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New Note
+                  </Button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLibraryOpen(false)}
+                  aria-label="Close"
+                  className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {libraryTab === 'notes' && showNewNote && (
+              <form
+                onSubmit={handleCreateNote}
+                className="mt-4 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/40"
+              >
+                <input
+                  type="text"
+                  required
+                  value={noteTitle}
+                  onChange={(e) => setNoteTitle(e.target.value)}
+                  placeholder="Title"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+                <textarea
+                  rows={4}
+                  required
+                  value={noteContent}
+                  onChange={(e) => setNoteContent(e.target.value)}
+                  placeholder="Write note..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+                <input
+                  type="text"
+                  value={noteHint}
+                  onChange={(e) => setNoteHint(e.target.value)}
+                  placeholder="Tag (optional)"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setShowNewNote(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm">
+                    Save
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="mt-4">
+              {libraryTab === 'notes' ? (
+                promptNotes.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-slate-500">
+                    No notes yet.
+                  </p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {promptNotes.map((note) => (
+                      <div
+                        key={note.id}
+                        className="flex flex-col justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-800"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="truncate text-sm font-semibold">
+                              {note.title}
+                            </p>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  void handleCopyText(note.content, note.id)
+                                }
+                                aria-label="Copy note"
+                              >
+                                {copiedId === note.id ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setPendingDeleteNote({
+                                    id: note.id,
+                                    title: note.title,
+                                  })
+                                }
+                                aria-label="Delete note"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                              </Button>
+                            </div>
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                            {note.content}
+                          </p>
+                        </div>
+
+                        <div className="mt-3 flex justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setViewingNote(note)}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => handleUseNote(note)}
+                          >
+                            Use
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : savedPrompts.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-500">
+                  No saved prompts yet.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {savedPrompts.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => void handleLoadSaved(sp)}
+                      className={`flex w-full cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                        activePromptId === sp.id
+                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15'
+                          : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <span className="truncate font-medium">{sp.title}</span>
+                      <span className="ml-2 shrink-0 text-[11px] text-slate-400">
+                        {sp.targetAgent}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Note Popup */}
+      {viewingNote && (
+        <div
+          className="fixed inset-0 z-[55] flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => setViewingNote(null)}
+        >
+          <div
+            className="animate-pop-in max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-base font-semibold">{viewingNote.title}</h2>
+              <button
+                type="button"
+                onClick={() => setViewingNote(null)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-3 max-h-[50vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                {viewingNote.content}
+              </p>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void handleCopyText(viewingNote.content, `view:${viewingNote.id}`)
+                }
+              >
+                {copiedId === `view:${viewingNote.id}` ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </>
+                )}
+              </Button>
+              <Button size="sm" onClick={() => handleUseNote(viewingNote)}>
+                Use
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <ConfirmDeleteModal
         open={Boolean(pendingDeleteNote)}
         title={
