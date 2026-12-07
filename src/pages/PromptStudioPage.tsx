@@ -15,8 +15,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
-import { SheruMascot, type SheruPose } from '@/components/ui/SheruMascot'
-import { SheruPopup } from '@/components/ui/SheruPopup'
+import { SheruMascot } from '@/components/ui/SheruMascot'
 import { useAuth } from '@/context/useAuth'
 import { useWorkspace } from '@/context/useWorkspace'
 import { getRiskTone } from '@/lib/badgeTones'
@@ -89,7 +88,6 @@ export function PromptStudioPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
-  const [popupPose, setPopupPose] = useState<SheruPose | null>(null)
   const [initialLoading, setInitialLoading] = useState(true)
 
   const selectedProject =
@@ -213,7 +211,6 @@ export function PromptStudioPage() {
         setVersions([version])
         setLibraryTab('saved')
         setStatusMessage('Saved (v1)')
-        setPopupPose('thinking')
       } else {
         const ver = await addPromptVersion(
           user.id,
@@ -228,7 +225,6 @@ export function PromptStudioPage() {
         )
         setVersions(updatedVersions)
         setStatusMessage(`Saved (v${ver.versionNumber})`)
-        setPopupPose('thinking')
       }
       await refreshLibrary()
     } finally {
@@ -246,7 +242,6 @@ export function PromptStudioPage() {
     })
     setLibraryTab('notes')
     setStatusMessage('Saved to Notes')
-    setPopupPose('thinking')
     await refreshLibrary()
   }
 
@@ -262,7 +257,6 @@ export function PromptStudioPage() {
     setNoteContent('')
     setNoteHint('')
     setShowNewNote(false)
-    setPopupPose('thinking')
     await refreshLibrary()
   }
 
@@ -722,7 +716,6 @@ export function PromptStudioPage() {
           />
         </Card>
       </div>
-      <SheruPopup pose={popupPose} onClose={() => setPopupPose(null)} />
     </div>
   )
 }

@@ -12,11 +12,15 @@ interface SheruPopupProps {
 export function SheruPopup({ pose, onClose }: SheruPopupProps) {
   useEffect(() => {
     if (!pose) return
+    const timer = window.setTimeout(onClose, 2000)
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('keydown', handleKey)
+    }
   }, [pose, onClose])
 
   if (!pose) return null

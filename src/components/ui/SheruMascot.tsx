@@ -10,6 +10,7 @@ export type SheruPose =
   | 'project-launched'
   | 'motivation'
   | 'thinking'
+  | 'done'
   | 'success'
   | 'report'
   | 'victory'

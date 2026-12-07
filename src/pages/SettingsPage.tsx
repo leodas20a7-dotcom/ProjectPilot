@@ -4,7 +4,6 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
-import { SheruPopup } from '@/components/ui/SheruPopup'
 import { useAuth } from '@/context/useAuth'
 import { useWorkspace } from '@/context/useWorkspace'
 import type { ExperienceMode, TargetAgent } from '@/types/workspace'
@@ -24,7 +23,6 @@ export function SettingsPage() {
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [showPopup, setShowPopup] = useState(false)
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
@@ -39,7 +37,6 @@ export function SettingsPage() {
       })
       setMode(defaultMode)
       setSaved(true)
-      setShowPopup(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings.')
     } finally {
@@ -172,10 +169,6 @@ export function SettingsPage() {
           Sign Out
         </Button>
       </Card>
-      <SheruPopup
-        pose={showPopup ? 'welcome' : null}
-        onClose={() => setShowPopup(false)}
-      />
     </div>
   )
 }

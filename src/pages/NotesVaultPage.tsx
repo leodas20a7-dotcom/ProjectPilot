@@ -22,7 +22,6 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
-import { SheruPopup } from '@/components/ui/SheruPopup'
 import { useAuth } from '@/context/useAuth'
 import {
   createNoteFolder,
@@ -125,7 +124,6 @@ export function NotesVaultPage() {
     label: string
   } | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [showSavedPopup, setShowSavedPopup] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleLockVault = useCallback(() => {
@@ -434,7 +432,6 @@ export function NotesVaultPage() {
       })
       setEditorOpen(false)
       setEditingNoteId(null)
-      setShowSavedPopup(true)
       await loadVaultData()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save entry.')
@@ -1408,11 +1405,6 @@ export function NotesVaultPage() {
           </div>
         </div>
       )}
-
-      <SheruPopup
-        pose={showSavedPopup ? 'thinking' : null}
-        onClose={() => setShowSavedPopup(false)}
-      />
     </div>
   )
 }
