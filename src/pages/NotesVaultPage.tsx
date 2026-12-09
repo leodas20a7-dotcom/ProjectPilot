@@ -875,23 +875,42 @@ export function NotesVaultPage() {
                   {/* 2-3 Line Preview */}
                   {payload.kind === 'logins' ? (
                     <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                      {payload.logins.slice(0, 2).map((row) => (
-                        <p key={row.id} className="truncate">
-                          <span className="font-medium text-slate-800 dark:text-slate-200">
-                            {row.service || 'Login'}
-                          </span>
-                          {row.username ? ` — ${row.username}` : ''}
-                        </p>
-                      ))}
-                      {payload.logins.length > 2 && (
-                        <p className="text-[11px] text-slate-400">
-                          +{payload.logins.length - 2} more
-                        </p>
-                      )}
-                      {payload.logins.length === 0 && payload.notes && (
-                        <p className="line-clamp-2 whitespace-pre-wrap">
-                          {payload.notes}
-                        </p>
+                      {payload.notes ? (
+                        <>
+                          <p
+                            className={`${
+                              payload.logins.length > 0
+                                ? 'line-clamp-2'
+                                : 'line-clamp-3'
+                            } whitespace-pre-wrap text-sm`}
+                          >
+                            {payload.notes}
+                          </p>
+                          {payload.logins.length > 0 && (
+                            <p className="truncate text-[11px] text-slate-400">
+                              Logins:{' '}
+                              {payload.logins
+                                .map((l) => l.service || l.username || 'Login')
+                                .join(', ')}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {payload.logins.slice(0, 2).map((row) => (
+                            <p key={row.id} className="truncate">
+                              <span className="font-medium text-slate-800 dark:text-slate-200">
+                                {row.service || 'Login'}
+                              </span>
+                              {row.username ? ` — ${row.username}` : ''}
+                            </p>
+                          ))}
+                          {payload.logins.length > 2 && (
+                            <p className="text-[11px] text-slate-400">
+                              +{payload.logins.length - 2} more
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
                   ) : (
