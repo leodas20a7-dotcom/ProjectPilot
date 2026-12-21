@@ -3,10 +3,13 @@ import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   History,
   ListTodo,
   Plus,
+  Search,
   Trash2,
   X,
 } from 'lucide-react'
@@ -30,6 +33,8 @@ import {
 import { listProjects } from '@/lib/projectStore'
 import type { Project } from '@/types/project'
 
+const PAGE_SIZE = 8
+
 /** Track pending project implementations with status bar, review remarks tooltip, and History handoff. */
 export function PendingImplementationPage() {
   const { user } = useAuth()
@@ -38,6 +43,11 @@ export function PendingImplementationPage() {
   const [projects, setProjects] = useState<Project[]>([])
   const [items, setItems] = useState<PendingImplementation[]>([])
   const [selectedProjectId, setSelectedProjectId] = useState<string>('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending' | 'need_review'
+  >('all')
+  const [page, setPage] = useState(1)
 
   // Add item form
   const [addMode, setAddMode] = useState<'single' | 'bulk'>('single')
@@ -218,9 +228,43 @@ export function PendingImplementationPage() {
   const projectMap = new Map(projects.map((p) => [p.id, p.name]))
   const activeItems = items.filter((item) => item.status !== 'done')
   const doneCount = items.filter((item) => item.status === 'done').length
-  const visibleItems = selectedProjectId
+
+  const projectScopedItems = selectedProjectId
     ? activeItems.filter((item) => item.projectId === selectedProjectId)
     : activeItems
+
+  const pendingCount = projectScopedItems.filter(
+    (item) => item.status === 'pending',
+  ).length
+  const reviewCount = projectScopedItems.filter(
+    (item) => item.status === 'need_review',
+  ).length
+
+  const q = searchQuery.trim().toLowerCase()
+  const filteredItems = projectScopedItems.filter((item) => {
+    if (statusFilter !== 'all' && item.status !== statusFilter) return false
+    if (!q) return true
+    const projName = (projectMap.get(item.projectId) ?? '').toLowerCase()
+    return (
+      item.heading.toLowerCase().includes(q) ||
+      item.description.toLowerCase().includes(q) ||
+      (item.remarks ?? '').toLowerCase().includes(q) ||
+      projName.includes(q)
+    )
+  })
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const startIdx = (currentPage - 1) * PAGE_SIZE
+  const visibleItems = filteredItems.slice(startIdx, startIdx + PAGE_SIZE)
+
+  const projectCounts = projects
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      count: activeItems.filter((item) => item.projectId === p.id).length,
+    }))
+    .filter((p) => p.count > 0)
 
   return (
     <div className="space-y-5">
@@ -254,7 +298,10 @@ export function PendingImplementationPage() {
             ariaLabel="Select Project"
             searchPlaceholder="Search..."
             value={selectedProjectId}
-            onChange={setSelectedProjectId}
+            onChange={(val) => {
+              setSelectedProjectId(val)
+              setPage(1)
+            }}
             options={[
               { value: '', label: 'Select project...' },
               ...projects.map((p) => ({
@@ -354,6 +401,106 @@ export function PendingImplementationPage() {
           </div>
         )}
       </Card>
+
+      {/* Search + Quick Finds */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setPage(1)
+              }}
+              placeholder="Search..."
+              className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('all')
+                setPage(1)
+              }}
+              className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                statusFilter === 'all'
+                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              All ({projectScopedItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('pending')
+                setPage(1)
+              }}
+              className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                statusFilter === 'pending'
+                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              Pending ({pendingCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('need_review')
+                setPage(1)
+              }}
+              className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                statusFilter === 'need_review'
+                  ? 'border-amber-500 bg-amber-500 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              Need Review ({reviewCount})
+            </button>
+          </div>
+        </div>
+
+        {projectCounts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedProjectId('')
+                setPage(1)
+              }}
+              className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                selectedProjectId === ''
+                  ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400'
+              }`}
+            >
+              All Projects
+            </button>
+            {projectCounts.map((proj) => (
+              <button
+                key={proj.id}
+                type="button"
+                onClick={() => {
+                  setSelectedProjectId(proj.id)
+                  setPage(1)
+                }}
+                className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  selectedProjectId === proj.id
+                    ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400'
+                }`}
+              >
+                {proj.name} ({proj.count})
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Pending Checklist */}
       {visibleItems.length === 0 ? (
@@ -491,6 +638,40 @@ export function PendingImplementationPage() {
               </Card>
             )
           })}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {filteredItems.length > PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
+          <span>
+            Showing {startIdx + 1}–
+            {Math.min(startIdx + PAGE_SIZE, filteredItems.length)} of{' '}
+            {filteredItems.length}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={currentPage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Prev
+            </Button>
+            <span className="px-2 font-medium text-slate-700 dark:text-slate-300">
+              {currentPage} / {totalPages}
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
       )}
 
