@@ -107,23 +107,60 @@ export async function createImplementation(
   return created
 }
 
+export interface BulkImplementationInput {
+  heading: string
+  description: string
+}
+
+/** Parse multi-line (Heading - Description) or single-line comma-separated items. */
+export function parseBulkImplementations(
+  raw: string,
+): BulkImplementationInput[] {
+  const trimmed = raw.trim()
+  if (!trimmed) return []
+
+  const hasNewlines = trimmed.includes('\n')
+  const chunks = hasNewlines
+    ? trimmed.split(/\r?\n/)
+    : trimmed.split(',')
+
+  return chunks
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const match = line.match(/^(.+?)\s+(?:–|—|-|:)\s+(.+)$/)
+      if (match) {
+        return {
+          heading: match[1].trim(),
+          description: match[2].trim(),
+        }
+      }
+      return { heading: line, description: '' }
+    })
+}
+
 export async function createBulkImplementations(
   userId: string,
   projectId: string,
-  headings: string[],
+  items: BulkImplementationInput[],
 ): Promise<PendingImplementation[]> {
-  const cleaned = headings.map((h) => h.trim()).filter(Boolean)
+  const cleaned = items
+    .map((item) => ({
+      heading: item.heading.trim(),
+      description: item.description.trim(),
+    }))
+    .filter((item) => item.heading.length > 0)
   if (!projectId) throw new Error('Please select a project.')
   if (cleaned.length === 0) throw new Error('Enter at least one item.')
 
   const now = new Date().toISOString()
 
   if (shouldUseRemote(userId) && supabase) {
-    const rows = cleaned.map((heading) => ({
+    const rows = cleaned.map((item) => ({
       user_id: userId,
       project_id: projectId,
-      heading,
-      description: '',
+      heading: item.heading,
+      description: item.description,
       status: 'pending' as const,
       remarks: null,
       completed_at: null,
@@ -136,12 +173,12 @@ export async function createBulkImplementations(
     return (data ?? []).map((r) => mapRow(r as Record<string, unknown>))
   }
 
-  const created = cleaned.map((heading) => ({
+  const created = cleaned.map((item) => ({
     id: crypto.randomUUID(),
     userId,
     projectId,
-    heading,
-    description: '',
+    heading: item.heading,
+    description: item.description,
     status: 'pending' as const,
     remarks: null,
     completedAt: null,

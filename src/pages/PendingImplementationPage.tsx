@@ -22,6 +22,7 @@ import {
   createImplementation,
   deleteImplementation,
   listImplementations,
+  parseBulkImplementations,
   updateImplementationStatus,
   type ImplementationStatus,
   type PendingImplementation,
@@ -133,10 +134,7 @@ export function PendingImplementationPage() {
     }
   }
 
-  const bulkItems = bulkInput
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
+  const bulkItems = parseBulkImplementations(bulkInput)
 
   const handleBulkAdd = async (e: FormEvent) => {
     e.preventDefault()
@@ -291,7 +289,7 @@ export function PendingImplementationPage() {
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
-                Bulk (Comma)
+                Bulk
               </button>
             </div>
 
@@ -333,11 +331,11 @@ export function PendingImplementationPage() {
             ) : (
               <form onSubmit={handleBulkAdd} className="space-y-2.5">
                 <textarea
-                  rows={2}
+                  rows={4}
                   required
                   value={bulkInput}
                   onChange={(e) => setBulkInput(e.target.value)}
-                  placeholder="Item 1, Item 2, Item 3"
+                  placeholder="Item 1, Item 2 or one per line (Heading – Description)"
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                 />
                 <div className="flex justify-end">
