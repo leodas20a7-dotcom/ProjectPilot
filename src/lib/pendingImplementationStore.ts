@@ -107,6 +107,54 @@ export async function createImplementation(
   return created
 }
 
+export async function createBulkImplementations(
+  userId: string,
+  projectId: string,
+  headings: string[],
+): Promise<PendingImplementation[]> {
+  const cleaned = headings.map((h) => h.trim()).filter(Boolean)
+  if (!projectId) throw new Error('Please select a project.')
+  if (cleaned.length === 0) throw new Error('Enter at least one item.')
+
+  const now = new Date().toISOString()
+
+  if (shouldUseRemote(userId) && supabase) {
+    const rows = cleaned.map((heading) => ({
+      user_id: userId,
+      project_id: projectId,
+      heading,
+      description: '',
+      status: 'pending' as const,
+      remarks: null,
+      completed_at: null,
+    }))
+    const { data, error } = await supabase
+      .from('pending_implementations')
+      .insert(rows)
+      .select('*')
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((r) => mapRow(r as Record<string, unknown>))
+  }
+
+  const created = cleaned.map((heading) => ({
+    id: crypto.randomUUID(),
+    userId,
+    projectId,
+    heading,
+    description: '',
+    status: 'pending' as const,
+    remarks: null,
+    completedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  }))
+  writeLocalList(STORAGE_KEY, [
+    ...created,
+    ...readLocalList<PendingImplementation>(STORAGE_KEY),
+  ])
+  return created
+}
+
 export async function updateImplementationStatus(
   userId: string,
   id: string,

@@ -18,6 +18,7 @@ import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { useAuth } from '@/context/useAuth'
 import {
+  createBulkImplementations,
   createImplementation,
   deleteImplementation,
   listImplementations,
@@ -38,8 +39,10 @@ export function PendingImplementationPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>('')
 
   // Add item form
+  const [addMode, setAddMode] = useState<'single' | 'bulk'>('single')
   const [heading, setHeading] = useState('')
   const [description, setDescription] = useState('')
+  const [bulkInput, setBulkInput] = useState('')
   const [adding, setAdding] = useState(false)
 
   // Need Review remarks modal
@@ -125,6 +128,27 @@ export function PendingImplementationPage() {
       await loadAll()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add item.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const bulkItems = bulkInput
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  const handleBulkAdd = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!user || !selectedProjectId || bulkItems.length === 0) return
+    setAdding(true)
+    setError(null)
+    try {
+      await createBulkImplementations(user.id, selectedProjectId, bulkItems)
+      setBulkInput('')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to bulk add.')
     } finally {
       setAdding(false)
     }
@@ -243,42 +267,93 @@ export function PendingImplementationPage() {
           />
         </div>
 
-        {/* Add Heading + Description once project is selected */}
+        {/* Add Heading + Description or Comma-Separated Bulk Insert once project is selected */}
         {selectedProjectId && (
-          <form
-            onSubmit={handleAddItem}
-            className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-12 dark:border-slate-800"
-          >
-            <div className="sm:col-span-4">
-              <input
-                type="text"
-                required
-                value={heading}
-                onChange={(e) => setHeading(e.target.value)}
-                placeholder="Heading"
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-              />
-            </div>
-            <div className="sm:col-span-6">
-              <input
-                type="text"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Short description"
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={adding || !heading.trim()}
+          <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+              <button
+                type="button"
+                onClick={() => setAddMode('single')}
+                className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  addMode === 'single'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
               >
-                <Plus className="h-4 w-4" />
-                {adding ? 'Adding...' : 'Add'}
-              </Button>
+                Single
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddMode('bulk')}
+                className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  addMode === 'bulk'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Bulk (Comma)
+              </button>
             </div>
-          </form>
+
+            {addMode === 'single' ? (
+              <form
+                onSubmit={handleAddItem}
+                className="grid gap-3 sm:grid-cols-12"
+              >
+                <div className="sm:col-span-4">
+                  <input
+                    type="text"
+                    required
+                    value={heading}
+                    onChange={(e) => setHeading(e.target.value)}
+                    placeholder="Heading"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Short description"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button
+                    type="submit"
+                    className="w-full"
+                    disabled={adding || !heading.trim()}
+                  >
+                    <Plus className="h-4 w-4" />
+                    {adding ? 'Adding...' : 'Add'}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleBulkAdd} className="space-y-2.5">
+                <textarea
+                  rows={2}
+                  required
+                  value={bulkInput}
+                  onChange={(e) => setBulkInput(e.target.value)}
+                  placeholder="Item 1, Item 2, Item 3"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    disabled={adding || bulkItems.length === 0}
+                  >
+                    <Plus className="h-4 w-4" />
+                    {adding
+                      ? 'Adding...'
+                      : `Bulk Add (${bulkItems.length})`}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
       </Card>
 
