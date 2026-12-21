@@ -49,7 +49,9 @@ export function PendingImplementationPage() {
   >('all')
   const [page, setPage] = useState(1)
 
-  // Add item form
+  // Add item modal
+  const [addOpen, setAddOpen] = useState(false)
+  const [addProjectId, setAddProjectId] = useState<string>('')
   const [addMode, setAddMode] = useState<'single' | 'bulk'>('single')
   const [heading, setHeading] = useState('')
   const [description, setDescription] = useState('')
@@ -123,19 +125,25 @@ export function PendingImplementationPage() {
     }
   }, [user])
 
+  const handleOpenAdd = () => {
+    setAddProjectId(selectedProjectId)
+    setAddOpen(true)
+  }
+
   const handleAddItem = async (e: FormEvent) => {
     e.preventDefault()
-    if (!user || !selectedProjectId || !heading.trim()) return
+    if (!user || !addProjectId || !heading.trim()) return
     setAdding(true)
     setError(null)
     try {
       await createImplementation(user.id, {
-        projectId: selectedProjectId,
+        projectId: addProjectId,
         heading,
         description,
       })
       setHeading('')
       setDescription('')
+      setAddOpen(false)
       await loadAll()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add item.')
@@ -148,12 +156,13 @@ export function PendingImplementationPage() {
 
   const handleBulkAdd = async (e: FormEvent) => {
     e.preventDefault()
-    if (!user || !selectedProjectId || bulkItems.length === 0) return
+    if (!user || !addProjectId || bulkItems.length === 0) return
     setAdding(true)
     setError(null)
     try {
-      await createBulkImplementations(user.id, selectedProjectId, bulkItems)
+      await createBulkImplementations(user.id, addProjectId, bulkItems)
       setBulkInput('')
+      setAddOpen(false)
       await loadAll()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to bulk add.')
@@ -273,12 +282,18 @@ export function PendingImplementationPage() {
         <h1 className="text-2xl font-semibold tracking-tight">
           Pending Implementation
         </h1>
-        <Link to="/history">
-          <Button size="sm" variant="secondary">
-            <History className="h-4 w-4" />
-            History ({doneCount})
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={handleOpenAdd}>
+            <Plus className="h-4 w-4" />
+            Add
           </Button>
-        </Link>
+          <Link to="/history">
+            <Button size="sm" variant="secondary">
+              <History className="h-4 w-4" />
+              History ({doneCount})
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {error && (
@@ -286,121 +301,6 @@ export function PendingImplementationPage() {
           {error}
         </div>
       )}
-
-      {/* Project Selector */}
-      <Card className="space-y-4 p-4">
-        <div className="max-w-md">
-          <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-            Project
-          </label>
-          <SearchableSelect
-            compact
-            ariaLabel="Select Project"
-            searchPlaceholder="Search..."
-            value={selectedProjectId}
-            onChange={(val) => {
-              setSelectedProjectId(val)
-              setPage(1)
-            }}
-            options={[
-              { value: '', label: 'Select project...' },
-              ...projects.map((p) => ({
-                value: p.id,
-                label: p.name,
-              })),
-            ]}
-          />
-        </div>
-
-        {/* Add Heading + Description or Comma-Separated Bulk Insert once project is selected */}
-        {selectedProjectId && (
-          <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-950">
-              <button
-                type="button"
-                onClick={() => setAddMode('single')}
-                className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                  addMode === 'single'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                Single
-              </button>
-              <button
-                type="button"
-                onClick={() => setAddMode('bulk')}
-                className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                  addMode === 'bulk'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                Bulk
-              </button>
-            </div>
-
-            {addMode === 'single' ? (
-              <form
-                onSubmit={handleAddItem}
-                className="grid gap-3 sm:grid-cols-12"
-              >
-                <div className="sm:col-span-4">
-                  <input
-                    type="text"
-                    required
-                    value={heading}
-                    onChange={(e) => setHeading(e.target.value)}
-                    placeholder="Heading"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                  />
-                </div>
-                <div className="sm:col-span-6">
-                  <input
-                    type="text"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Short description"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={adding || !heading.trim()}
-                  >
-                    <Plus className="h-4 w-4" />
-                    {adding ? 'Adding...' : 'Add'}
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleBulkAdd} className="space-y-2.5">
-                <textarea
-                  rows={4}
-                  required
-                  value={bulkInput}
-                  onChange={(e) => setBulkInput(e.target.value)}
-                  placeholder="Item 1, Item 2 or one per line (Heading – Description)"
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
-                />
-                <div className="flex justify-end">
-                  <Button
-                    type="submit"
-                    disabled={adding || bulkItems.length === 0}
-                  >
-                    <Plus className="h-4 w-4" />
-                    {adding
-                      ? 'Adding...'
-                      : `Bulk Add (${bulkItems.length})`}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
-      </Card>
 
       {/* Search + Quick Finds */}
       <div className="space-y-2.5">
@@ -671,6 +571,155 @@ export function PendingImplementationPage() {
               Next
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Add Pending Implementation Modal */}
+      {addOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => !adding && setAddOpen(false)}
+        >
+          <div
+            className="animate-pop-in w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">
+                Add Pending Implementation
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAddOpen(false)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Project
+                </label>
+                <SearchableSelect
+                  compact
+                  ariaLabel="Select Project"
+                  searchPlaceholder="Search..."
+                  value={addProjectId}
+                  onChange={setAddProjectId}
+                  options={[
+                    { value: '', label: 'Select project...' },
+                    ...projects.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                    })),
+                  ]}
+                />
+              </div>
+
+              {addProjectId && (
+                <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+                    <button
+                      type="button"
+                      onClick={() => setAddMode('single')}
+                      className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                        addMode === 'single'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      Single
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddMode('bulk')}
+                      className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                        addMode === 'bulk'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      Bulk
+                    </button>
+                  </div>
+
+                  {addMode === 'single' ? (
+                    <form onSubmit={handleAddItem} className="space-y-3">
+                      <input
+                        type="text"
+                        required
+                        autoFocus
+                        value={heading}
+                        onChange={(e) => setHeading(e.target.value)}
+                        placeholder="Heading"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                      />
+                      <input
+                        type="text"
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder="Short description"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                      />
+                      <div className="flex justify-end gap-2 pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setAddOpen(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={adding || !heading.trim()}
+                        >
+                          <Plus className="h-4 w-4" />
+                          {adding ? 'Adding...' : 'Add'}
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleBulkAdd} className="space-y-3">
+                      <textarea
+                        rows={5}
+                        required
+                        autoFocus
+                        value={bulkInput}
+                        onChange={(e) => setBulkInput(e.target.value)}
+                        placeholder="Item 1, Item 2 or one per line (Heading – Description)"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                      />
+                      <div className="flex justify-end gap-2 pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setAddOpen(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={adding || bulkItems.length === 0}
+                        >
+                          <Plus className="h-4 w-4" />
+                          {adding
+                            ? 'Adding...'
+                            : `Bulk Add (${bulkItems.length})`}
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
