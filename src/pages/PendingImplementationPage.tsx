@@ -1,0 +1,490 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  History,
+  ListTodo,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
+import { LoadingScreen } from '@/components/ui/LoadingScreen'
+import { SearchableSelect } from '@/components/ui/SearchableSelect'
+import { useAuth } from '@/context/useAuth'
+import {
+  createImplementation,
+  deleteImplementation,
+  listImplementations,
+  updateImplementationStatus,
+  type ImplementationStatus,
+  type PendingImplementation,
+} from '@/lib/pendingImplementationStore'
+import { listProjects } from '@/lib/projectStore'
+import type { Project } from '@/types/project'
+
+/** Track pending project implementations with status bar, review remarks tooltip, and History handoff. */
+export function PendingImplementationPage() {
+  const { user } = useAuth()
+
+  const [loading, setLoading] = useState(true)
+  const [projects, setProjects] = useState<Project[]>([])
+  const [items, setItems] = useState<PendingImplementation[]>([])
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('')
+
+  // Add item form
+  const [heading, setHeading] = useState('')
+  const [description, setDescription] = useState('')
+  const [adding, setAdding] = useState(false)
+
+  // Need Review remarks modal
+  const [reviewTarget, setReviewTarget] =
+    useState<PendingImplementation | null>(null)
+  const [remarksInput, setRemarksInput] = useState('')
+  const [savingReview, setSavingReview] = useState(false)
+
+  // Delete confirmation
+  const [pendingDelete, setPendingDelete] =
+    useState<PendingImplementation | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const [error, setError] = useState<string | null>(null)
+
+  const loadAll = useCallback(async () => {
+    if (!user) return
+    setError(null)
+    try {
+      const [projList, implList] = await Promise.all([
+        listProjects(user.id),
+        listImplementations(user.id),
+      ])
+      setProjects(projList)
+      setItems(implList)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to load pending implementations.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [user])
+
+  useEffect(() => {
+    if (!user) return
+    let active = true
+    const currentUser = user
+
+    async function init() {
+      try {
+        const [projList, implList] = await Promise.all([
+          listProjects(currentUser.id),
+          listImplementations(currentUser.id),
+        ])
+        if (!active) return
+        setProjects(projList)
+        setItems(implList)
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to load pending implementations.',
+          )
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    void init()
+    return () => {
+      active = false
+    }
+  }, [user])
+
+  const handleAddItem = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!user || !selectedProjectId || !heading.trim()) return
+    setAdding(true)
+    setError(null)
+    try {
+      await createImplementation(user.id, {
+        projectId: selectedProjectId,
+        heading,
+        description,
+      })
+      setHeading('')
+      setDescription('')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add item.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const handleStatusChange = async (
+    item: PendingImplementation,
+    nextStatus: ImplementationStatus,
+  ) => {
+    if (!user) return
+    if (nextStatus === 'need_review') {
+      setReviewTarget(item)
+      setRemarksInput(item.remarks ?? '')
+      return
+    }
+
+    setError(null)
+    try {
+      await updateImplementationStatus(user.id, item.id, nextStatus)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update status.')
+    }
+  }
+
+  const handleSaveReviewRemarks = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!user || !reviewTarget || !remarksInput.trim()) return
+    setSavingReview(true)
+    setError(null)
+    try {
+      await updateImplementationStatus(
+        user.id,
+        reviewTarget.id,
+        'need_review',
+        remarksInput,
+      )
+      setReviewTarget(null)
+      setRemarksInput('')
+      await loadAll()
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to save review remarks.',
+      )
+    } finally {
+      setSavingReview(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!user || !pendingDelete) return
+    setDeleting(true)
+    setError(null)
+    try {
+      await deleteImplementation(user.id, pendingDelete.id)
+      setPendingDelete(null)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete item.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  if (loading) {
+    return <LoadingScreen label="Loading pending implementations..." />
+  }
+
+  const projectMap = new Map(projects.map((p) => [p.id, p.name]))
+  const activeItems = items.filter((item) => item.status !== 'done')
+  const doneCount = items.filter((item) => item.status === 'done').length
+  const visibleItems = selectedProjectId
+    ? activeItems.filter((item) => item.projectId === selectedProjectId)
+    : activeItems
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Pending Implementation
+        </h1>
+        <Link to="/history">
+          <Button size="sm" variant="secondary">
+            <History className="h-4 w-4" />
+            History ({doneCount})
+          </Button>
+        </Link>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950 dark:text-rose-300">
+          {error}
+        </div>
+      )}
+
+      {/* Project Selector */}
+      <Card className="space-y-4 p-4">
+        <div className="max-w-md">
+          <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+            Project
+          </label>
+          <SearchableSelect
+            compact
+            ariaLabel="Select Project"
+            searchPlaceholder="Search..."
+            value={selectedProjectId}
+            onChange={setSelectedProjectId}
+            options={[
+              { value: '', label: 'Select project...' },
+              ...projects.map((p) => ({
+                value: p.id,
+                label: p.name,
+              })),
+            ]}
+          />
+        </div>
+
+        {/* Add Heading + Description once project is selected */}
+        {selectedProjectId && (
+          <form
+            onSubmit={handleAddItem}
+            className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-12 dark:border-slate-800"
+          >
+            <div className="sm:col-span-4">
+              <input
+                type="text"
+                required
+                value={heading}
+                onChange={(e) => setHeading(e.target.value)}
+                placeholder="Heading"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+            <div className="sm:col-span-6">
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Short description"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={adding || !heading.trim()}
+              >
+                <Plus className="h-4 w-4" />
+                {adding ? 'Adding...' : 'Add'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Card>
+
+      {/* Pending Checklist */}
+      {visibleItems.length === 0 ? (
+        <Card className="py-12 text-center">
+          <ListTodo className="mx-auto h-8 w-8 text-slate-400" />
+          <p className="mt-3 text-sm font-medium">
+            {selectedProjectId
+              ? 'No pending items for this project'
+              : 'Select a project above to add pending items'}
+          </p>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {visibleItems.map((item) => {
+            const projectName = projectMap.get(item.projectId) ?? 'Project'
+            const isReview = item.status === 'need_review'
+            return (
+              <Card
+                key={item.id}
+                className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  isReview ? 'border-amber-300 dark:border-amber-500/40' : ''
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  {/* Done Checkbox */}
+                  <button
+                    type="button"
+                    onClick={() => void handleStatusChange(item, 'done')}
+                    aria-label={`Mark ${item.heading} as done`}
+                    className="mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border-2 border-slate-300 bg-white text-white transition-colors hover:border-emerald-500 hover:bg-emerald-50 dark:border-slate-600 dark:bg-slate-950 dark:hover:border-emerald-500"
+                  >
+                    <Check className="h-3.5 w-3.5 text-transparent hover:text-emerald-500" />
+                  </button>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold">
+                        {item.heading}
+                      </span>
+                      {!selectedProjectId && (
+                        <Badge tone="indigo">{projectName}</Badge>
+                      )}
+                      {isReview && item.remarks && (
+                        <div className="group relative inline-flex">
+                          <span
+                            tabIndex={0}
+                            title={item.remarks}
+                            className="inline-flex cursor-help items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                          >
+                            <AlertTriangle className="h-3 w-3" />
+                            Need Review
+                          </span>
+                          <div className="pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 hidden w-64 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white shadow-lg group-hover:block group-focus-within:block">
+                            <p className="font-semibold text-amber-300">
+                              Remarks
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap">
+                              {item.remarks}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {item.description && (
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        {item.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Status Bar + Delete */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusChange(item, 'pending')}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                        item.status === 'pending'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                      }`}
+                    >
+                      <Clock className="h-3 w-3" />
+                      Pending
+                    </button>
+
+                    <div className="group relative inline-flex">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleStatusChange(item, 'need_review')
+                        }
+                        title={item.remarks ?? undefined}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          isReview
+                            ? 'bg-amber-500 text-white'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                        }`}
+                      >
+                        <AlertTriangle className="h-3 w-3" />
+                        Need Review
+                      </button>
+                      {isReview && item.remarks && (
+                        <div className="pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 hidden w-64 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white shadow-lg group-hover:block">
+                          <p className="font-semibold text-amber-300">
+                            Remarks
+                          </p>
+                          <p className="mt-0.5 whitespace-pre-wrap">
+                            {item.remarks}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusChange(item, 'done')}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-emerald-600 hover:text-white dark:text-slate-400"
+                    >
+                      <Check className="h-3 w-3" />
+                      Done
+                    </button>
+                  </div>
+
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setPendingDelete(item)}
+                    aria-label="Delete item"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                  </Button>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Need Review Remarks Modal */}
+      {reviewTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => !savingReview && setReviewTarget(null)}
+        >
+          <div
+            className="animate-pop-in w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="text-base font-semibold">
+                Remarks — {reviewTarget.heading}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setReviewTarget(null)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveReviewRemarks} className="mt-4 space-y-3">
+              <textarea
+                rows={4}
+                required
+                autoFocus
+                value={remarksInput}
+                onChange={(e) => setRemarksInput(e.target.value)}
+                placeholder="Reason why it needs review..."
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950"
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={savingReview}
+                  onClick={() => setReviewTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={savingReview || !remarksInput.trim()}
+                >
+                  {savingReview ? 'Saving...' : 'Save Remarks'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDelete)}
+        title={pendingDelete ? `Delete "${pendingDelete.heading}"?` : ''}
+        description="Are you sure you want to delete this item?"
+        deleting={deleting}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+    </div>
+  )
+}

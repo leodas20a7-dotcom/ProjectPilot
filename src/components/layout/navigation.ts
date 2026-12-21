@@ -2,7 +2,9 @@ import {
   AlertCircle,
   FolderKanban,
   GitBranch,
+  History,
   LayoutDashboard,
+  ListTodo,
   MessagesSquare,
   Settings,
   ShieldCheck,
@@ -36,6 +38,18 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/workflows',
     icon: GitBranch,
     description: 'Track structured stages, agent outputs, and approval gates.',
+  },
+  {
+    label: 'Pending',
+    path: '/pending',
+    icon: ListTodo,
+    description: 'Track pending project implementations, review remarks, and status.',
+  },
+  {
+    label: 'History',
+    path: '/history',
+    icon: History,
+    description: 'Completed project implementations.',
   },
   {
     label: 'Prompt Studio',

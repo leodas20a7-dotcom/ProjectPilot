@@ -67,6 +67,16 @@ const NotesVaultPage = lazy(() =>
     default: m.NotesVaultPage,
   })),
 )
+const PendingImplementationPage = lazy(() =>
+  import('@/pages/PendingImplementationPage').then((m) => ({
+    default: m.PendingImplementationPage,
+  })),
+)
+const ImplementationHistoryPage = lazy(() =>
+  import('@/pages/ImplementationHistoryPage').then((m) => ({
+    default: m.ImplementationHistoryPage,
+  })),
+)
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
@@ -129,6 +139,8 @@ function AuthenticatedShell({
             <Route path="/quality" element={<QualitySecurityPage />} />
             <Route path="/chat" element={<CommunityChatPage />} />
             <Route path="/notes" element={<NotesVaultPage />} />
+            <Route path="/pending" element={<PendingImplementationPage />} />
+            <Route path="/history" element={<ImplementationHistoryPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>

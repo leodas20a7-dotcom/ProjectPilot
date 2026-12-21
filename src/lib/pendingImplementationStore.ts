@@ -1,0 +1,185 @@
+import { readLocalList, shouldUseRemote, writeLocalList } from '@/lib/storeUtils'
+import { supabase } from '@/lib/supabase'
+
+export type ImplementationStatus = 'pending' | 'need_review' | 'done'
+
+export interface PendingImplementation {
+  id: string
+  userId: string
+  projectId: string
+  heading: string
+  description: string
+  status: ImplementationStatus
+  remarks: string | null
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+const STORAGE_KEY = 'projectpilot:pending_implementations'
+
+function mapRow(row: Record<string, unknown>): PendingImplementation {
+  const statusRaw = String(row.status ?? 'pending')
+  const status: ImplementationStatus =
+    statusRaw === 'need_review' || statusRaw === 'done' ? statusRaw : 'pending'
+
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    projectId: String(row.project_id),
+    heading: String(row.heading ?? ''),
+    description: String(row.description ?? ''),
+    status,
+    remarks: row.remarks ? String(row.remarks) : null,
+    completedAt: row.completed_at ? String(row.completed_at) : null,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  }
+}
+
+export async function listImplementations(
+  userId: string,
+): Promise<PendingImplementation[]> {
+  if (shouldUseRemote(userId) && supabase) {
+    const { data, error } = await supabase
+      .from('pending_implementations')
+      .select('*')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((r) => mapRow(r as Record<string, unknown>))
+  }
+
+  return readLocalList<PendingImplementation>(STORAGE_KEY)
+    .filter((item) => item.userId === userId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export async function createImplementation(
+  userId: string,
+  input: {
+    projectId: string
+    heading: string
+    description: string
+  },
+): Promise<PendingImplementation> {
+  const heading = input.heading.trim()
+  const description = input.description.trim()
+  if (!input.projectId) throw new Error('Please select a project.')
+  if (!heading) throw new Error('Heading is required.')
+
+  const now = new Date().toISOString()
+
+  if (shouldUseRemote(userId) && supabase) {
+    const { data, error } = await supabase
+      .from('pending_implementations')
+      .insert({
+        user_id: userId,
+        project_id: input.projectId,
+        heading,
+        description,
+        status: 'pending',
+        remarks: null,
+        completed_at: null,
+      })
+      .select('*')
+      .single()
+    if (error) throw new Error(error.message)
+    return mapRow(data as Record<string, unknown>)
+  }
+
+  const created: PendingImplementation = {
+    id: crypto.randomUUID(),
+    userId,
+    projectId: input.projectId,
+    heading,
+    description,
+    status: 'pending',
+    remarks: null,
+    completedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+  writeLocalList(STORAGE_KEY, [
+    created,
+    ...readLocalList<PendingImplementation>(STORAGE_KEY),
+  ])
+  return created
+}
+
+export async function updateImplementationStatus(
+  userId: string,
+  id: string,
+  status: ImplementationStatus,
+  remarks?: string | null,
+): Promise<PendingImplementation> {
+  const now = new Date().toISOString()
+  const nextRemarks =
+    status === 'need_review' ? (remarks?.trim() || null) : status === 'pending' ? null : remarks ?? null
+  const completedAt = status === 'done' ? now : null
+
+  if (shouldUseRemote(userId) && supabase) {
+    const updatePayload: Record<string, unknown> = {
+      status,
+      completed_at: completedAt,
+      updated_at: now,
+    }
+    if (status === 'need_review' || status === 'pending') {
+      updatePayload.remarks = nextRemarks
+    }
+
+    const { data, error } = await supabase
+      .from('pending_implementations')
+      .update(updatePayload)
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select('*')
+      .single()
+    if (error) throw new Error(error.message)
+    return mapRow(data as Record<string, unknown>)
+  }
+
+  const all = readLocalList<PendingImplementation>(STORAGE_KEY)
+  let updatedItem: PendingImplementation | null = null
+  const next = all.map((item) => {
+    if (item.id === id && item.userId === userId) {
+      updatedItem = {
+        ...item,
+        status,
+        remarks:
+          status === 'need_review' || status === 'pending'
+            ? nextRemarks
+            : item.remarks,
+        completedAt,
+        updatedAt: now,
+      }
+      return updatedItem
+    }
+    return item
+  })
+  writeLocalList(STORAGE_KEY, next)
+  if (!updatedItem) throw new Error('Item not found.')
+  return updatedItem
+}
+
+export async function deleteImplementation(
+  userId: string,
+  id: string,
+): Promise<void> {
+  if (shouldUseRemote(userId) && supabase) {
+    const { error } = await supabase
+      .from('pending_implementations')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', userId)
+    if (error) throw new Error(error.message)
+    return
+  }
+
+  writeLocalList(
+    STORAGE_KEY,
+    readLocalList<PendingImplementation>(STORAGE_KEY).filter(
+      (item) => !(item.id === id && item.userId === userId),
+    ),
+  )
+}
