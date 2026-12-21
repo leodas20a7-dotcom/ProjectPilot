@@ -3,9 +3,11 @@ import {
   Archive,
   ArrowLeft,
   CheckCircle2,
+  Edit3,
   Plus,
   RotateCcw,
   Trash2,
+  X,
 } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/Badge'
@@ -74,11 +76,21 @@ export function ProjectDetailPage() {
   const [ctxStatus, setCtxStatus] = useState<ContextStatus>('confirmed')
   const [ctxNotes, setCtxNotes] = useState('')
 
-  // Edit project settings form
+  // Edit project settings & overview modal
+  const [editModalOpen, setEditModalOpen] = useState(false)
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editRestrictions, setEditRestrictions] = useState('')
   const [editRepoUrl, setEditRepoUrl] = useState('')
+  const [editIsExisting, setEditIsExisting] = useState(false)
+  const [editTechStack, setEditTechStack] = useState({
+    frontend: '',
+    backend: '',
+    database: '',
+    authentication: '',
+    hosting: '',
+    devEnvironment: '',
+  })
   const [savingSettings, setSavingSettings] = useState(false)
 
   const loadAll = useCallback(async () => {
@@ -98,6 +110,15 @@ export function ProjectDetailPage() {
         setEditDescription(proj.description)
         setEditRestrictions(proj.restrictions)
         setEditRepoUrl(proj.repoUrl ?? '')
+        setEditIsExisting(proj.isExisting)
+        setEditTechStack({
+          frontend: proj.techStack.frontend ?? '',
+          backend: proj.techStack.backend ?? '',
+          database: proj.techStack.database ?? '',
+          authentication: proj.techStack.authentication ?? '',
+          hosting: proj.techStack.hosting ?? '',
+          devEnvironment: proj.techStack.devEnvironment ?? '',
+        })
       }
     } finally {
       setLoading(false)
@@ -155,6 +176,24 @@ export function ProjectDetailPage() {
     }
   }
 
+  const openEditModal = () => {
+    if (!project) return
+    setEditName(project.name)
+    setEditDescription(project.description)
+    setEditRestrictions(project.restrictions)
+    setEditRepoUrl(project.repoUrl ?? '')
+    setEditIsExisting(project.isExisting)
+    setEditTechStack({
+      frontend: project.techStack.frontend ?? '',
+      backend: project.techStack.backend ?? '',
+      database: project.techStack.database ?? '',
+      authentication: project.techStack.authentication ?? '',
+      hosting: project.techStack.hosting ?? '',
+      devEnvironment: project.techStack.devEnvironment ?? '',
+    })
+    setEditModalOpen(true)
+  }
+
   const handleSaveSettings = async (e: FormEvent) => {
     e.preventDefault()
     if (!user || !project) return
@@ -165,7 +204,17 @@ export function ProjectDetailPage() {
         description: editDescription,
         restrictions: editRestrictions,
         repoUrl: editRepoUrl,
+        isExisting: editIsExisting,
+        techStack: {
+          frontend: editTechStack.frontend.trim(),
+          backend: editTechStack.backend.trim(),
+          database: editTechStack.database.trim(),
+          authentication: editTechStack.authentication.trim(),
+          hosting: editTechStack.hosting.trim(),
+          devEnvironment: editTechStack.devEnvironment.trim(),
+        },
       })
+      setEditModalOpen(false)
       await loadAll()
     } finally {
       setSavingSettings(false)
@@ -231,9 +280,15 @@ export function ProjectDetailPage() {
           </p>
         </div>
 
-        <Link to="/prompt-studio">
-          <Button size="sm">Generate Prompt</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={openEditModal}>
+            <Edit3 className="h-3.5 w-3.5" />
+            Edit
+          </Button>
+          <Link to="/prompt-studio">
+            <Button size="sm">Generate Prompt</Button>
+          </Link>
+        </div>
       </div>
 
       <SheruPopup
@@ -273,7 +328,18 @@ export function ProjectDetailPage() {
       {tab === 'overview' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="space-y-3">
-            <h2 className="text-sm font-semibold">Technology Stack</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Technology Stack</h2>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={openEditModal}
+                aria-label="Edit technology stack"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit
+              </Button>
+            </div>
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <dt className="text-xs text-slate-500">Frontend</dt>
@@ -303,7 +369,20 @@ export function ProjectDetailPage() {
           </Card>
 
           <Card className="space-y-3">
-            <h2 className="text-sm font-semibold">Context Health &amp; Guardrails</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">
+                Context Health &amp; Guardrails
+              </h2>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={openEditModal}
+                aria-label="Edit guardrails"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit
+              </Button>
+            </div>
             <div className="flex items-center gap-4 text-sm">
               <div>
                 <p className="text-xs text-slate-500">Confirmed Context</p>
@@ -664,6 +743,233 @@ export function ProjectDetailPage() {
           </Card>
         </div>
       )}
+      {/* Edit Project Overview & Tech Stack Modal */}
+      {editModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => !savingSettings && setEditModalOpen(false)}
+        >
+          <div
+            className="animate-pop-in max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Edit Project</h2>
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(false)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSettings} className="mt-4 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium">
+                    Project Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium">
+                    Repository URL
+                  </label>
+                  <input
+                    type="url"
+                    value={editRepoUrl}
+                    onChange={(e) => setEditRepoUrl(e.target.value)}
+                    placeholder="https://github.com/..."
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">Description</label>
+                <textarea
+                  rows={2}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="Short description..."
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">Origin</label>
+                <div className="mt-1 inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-950">
+                  <button
+                    type="button"
+                    onClick={() => setEditIsExisting(false)}
+                    className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium ${
+                      !editIsExisting
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    New Project
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditIsExisting(true)}
+                    className={`cursor-pointer rounded-md px-3 py-1 text-xs font-medium ${
+                      editIsExisting
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Existing Codebase
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Technology Stack
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium">
+                      Frontend
+                    </label>
+                    <input
+                      type="text"
+                      value={editTechStack.frontend}
+                      onChange={(e) =>
+                        setEditTechStack((s) => ({
+                          ...s,
+                          frontend: e.target.value,
+                        }))
+                      }
+                      placeholder="React, Vite, Tailwind..."
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium">Backend</label>
+                    <input
+                      type="text"
+                      value={editTechStack.backend}
+                      onChange={(e) =>
+                        setEditTechStack((s) => ({
+                          ...s,
+                          backend: e.target.value,
+                        }))
+                      }
+                      placeholder="Node, Supabase Edge..."
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium">
+                      Database
+                    </label>
+                    <input
+                      type="text"
+                      value={editTechStack.database}
+                      onChange={(e) =>
+                        setEditTechStack((s) => ({
+                          ...s,
+                          database: e.target.value,
+                        }))
+                      }
+                      placeholder="PostgreSQL, Supabase..."
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium">
+                      Authentication
+                    </label>
+                    <input
+                      type="text"
+                      value={editTechStack.authentication}
+                      onChange={(e) =>
+                        setEditTechStack((s) => ({
+                          ...s,
+                          authentication: e.target.value,
+                        }))
+                      }
+                      placeholder="Supabase Auth, JWT..."
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium">Hosting</label>
+                    <input
+                      type="text"
+                      value={editTechStack.hosting}
+                      onChange={(e) =>
+                        setEditTechStack((s) => ({
+                          ...s,
+                          hosting: e.target.value,
+                        }))
+                      }
+                      placeholder="Vercel..."
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium">
+                      Dev Environment
+                    </label>
+                    <input
+                      type="text"
+                      value={editTechStack.devEnvironment}
+                      onChange={(e) =>
+                        setEditTechStack((s) => ({
+                          ...s,
+                          devEnvironment: e.target.value,
+                        }))
+                      }
+                      placeholder="Windows, VS Code..."
+                      className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">
+                  Project-Specific Restrictions
+                </label>
+                <textarea
+                  rows={2}
+                  value={editRestrictions}
+                  onChange={(e) => setEditRestrictions(e.target.value)}
+                  placeholder="Constraints or rules..."
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={savingSettings}
+                  onClick={() => setEditModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={savingSettings}>
+                  {savingSettings ? 'Saving...' : 'Save Changes'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <ConfirmDeleteModal
         open={Boolean(pendingContextId)}
         title="Delete context item?"
