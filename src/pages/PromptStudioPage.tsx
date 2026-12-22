@@ -15,10 +15,12 @@ import {
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
+import { FormattedMarkdown } from '@/components/ui/FormattedMarkdown'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { SheruMascot } from '@/components/ui/SheruMascot'
 import { useAuth } from '@/context/useAuth'
+import { stripMarkdownPreview } from '@/lib/pendingImplementationStore'
 import { useWorkspace } from '@/context/useWorkspace'
 import { listProjectContext, listProjects } from '@/lib/projectStore'
 import {
@@ -681,7 +683,7 @@ export function PromptStudioPage() {
                             </div>
                           </div>
                           <p className="mt-1 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                            {note.content}
+                            {stripMarkdownPreview(note.content)}
                           </p>
                         </div>
 
@@ -742,7 +744,7 @@ export function PromptStudioPage() {
           onClick={() => setViewingNote(null)}
         >
           <div
-            className="animate-pop-in max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="animate-pop-in max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -756,10 +758,8 @@ export function PromptStudioPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="mt-3 max-h-[50vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-                {viewingNote.content}
-              </p>
+            <div className="mt-3 max-h-[55vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+              <FormattedMarkdown content={viewingNote.content} />
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <Button

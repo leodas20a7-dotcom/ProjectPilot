@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
+import { FormattedMarkdown } from '@/components/ui/FormattedMarkdown'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { SheruPopup } from '@/components/ui/SheruPopup'
@@ -546,9 +547,7 @@ export function ProjectDetailPage() {
                       </Button>
                     </div>
                   </div>
-                  <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">
-                    {item.content}
-                  </p>
+                  <FormattedMarkdown content={item.content} />
                 </Card>
               ))
             )}
@@ -588,9 +587,9 @@ export function ProjectDetailPage() {
                         {item.status}
                       </Badge>
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">
-                      {item.content}
-                    </p>
+                    <div className="mt-1">
+                      <FormattedMarkdown content={item.content} />
+                    </div>
                   </div>
                 ))}
             </div>

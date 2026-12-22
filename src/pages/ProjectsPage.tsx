@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SheruMascot } from '@/components/ui/SheruMascot'
 import { useAuth } from '@/context/useAuth'
+import { stripMarkdownPreview } from '@/lib/pendingImplementationStore'
 import { deleteProject, listProjects } from '@/lib/projectStore'
 import { listTasks } from '@/lib/workflowStore'
 import type { Project } from '@/types/project'
@@ -187,7 +188,9 @@ export function ProjectsPage() {
                       </Badge>
                     </div>
                     <p className="mt-2 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                      {project.description || 'No description'}
+                      {project.description
+                        ? stripMarkdownPreview(project.description)
+                        : 'No description'}
                     </p>
                   </div>
 

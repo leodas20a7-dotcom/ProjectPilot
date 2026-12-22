@@ -21,9 +21,11 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
+import { FormattedMarkdown } from '@/components/ui/FormattedMarkdown'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { useAuth } from '@/context/useAuth'
+import { stripMarkdownPreview } from '@/lib/pendingImplementationStore'
 import {
   createNoteFolder,
   decryptVaultPayload,
@@ -882,9 +884,9 @@ export function NotesVaultPage() {
                               payload.logins.length > 0
                                 ? 'line-clamp-2'
                                 : 'line-clamp-3'
-                            } whitespace-pre-wrap text-sm`}
+                            } text-sm`}
                           >
-                            {payload.notes}
+                            {stripMarkdownPreview(payload.notes)}
                           </p>
                           {payload.logins.length > 0 && (
                             <p className="truncate text-[11px] text-slate-400">
@@ -914,8 +916,8 @@ export function NotesVaultPage() {
                       )}
                     </div>
                   ) : (
-                    <p className="line-clamp-3 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">
-                      {payload.text}
+                    <p className="line-clamp-3 text-sm text-slate-600 dark:text-slate-300">
+                      {stripMarkdownPreview(payload.text)}
                     </p>
                   )}
                 </div>
@@ -943,7 +945,7 @@ export function NotesVaultPage() {
           onClick={() => setViewingItem(null)}
         >
           <div
-            className="animate-pop-in max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="animate-pop-in max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -1066,17 +1068,15 @@ export function NotesVaultPage() {
                   })}
 
                   {viewingItem.payload.notes && (
-                    <p className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
-                      {viewingItem.payload.notes}
-                    </p>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                      <FormattedMarkdown content={viewingItem.payload.notes} />
+                    </div>
                   )}
                 </>
               ) : (
                 <div className="space-y-3">
-                  <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-                      {viewingItem.payload.text}
-                    </p>
+                  <div className="max-h-[55vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+                    <FormattedMarkdown content={viewingItem.payload.text} />
                   </div>
                   <Button
                     size="sm"
