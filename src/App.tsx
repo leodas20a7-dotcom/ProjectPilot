@@ -31,14 +31,6 @@ const ProjectDetailPage = lazy(() =>
     default: m.ProjectDetailPage,
   })),
 )
-const WorkflowsPage = lazy(() =>
-  import('@/pages/WorkflowsPage').then((m) => ({ default: m.WorkflowsPage })),
-)
-const WorkflowDetailPage = lazy(() =>
-  import('@/pages/WorkflowDetailPage').then((m) => ({
-    default: m.WorkflowDetailPage,
-  })),
-)
 const PromptStudioPage = lazy(() =>
   import('@/pages/PromptStudioPage').then((m) => ({
     default: m.PromptStudioPage,
@@ -50,11 +42,6 @@ const IssuesPage = lazy(() =>
 const IssueDetailPage = lazy(() =>
   import('@/pages/IssueDetailPage').then((m) => ({
     default: m.IssueDetailPage,
-  })),
-)
-const QualitySecurityPage = lazy(() =>
-  import('@/pages/QualitySecurityPage').then((m) => ({
-    default: m.QualitySecurityPage,
   })),
 )
 const CommunityChatPage = lazy(() =>
@@ -131,12 +118,9 @@ function AuthenticatedShell({
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/new" element={<CreateProjectPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
-            <Route path="/workflows" element={<WorkflowsPage />} />
-            <Route path="/workflows/:id" element={<WorkflowDetailPage />} />
             <Route path="/prompt-studio" element={<PromptStudioPage />} />
             <Route path="/issues" element={<IssuesPage />} />
             <Route path="/issues/:id" element={<IssueDetailPage />} />
-            <Route path="/quality" element={<QualitySecurityPage />} />
             <Route path="/chat" element={<CommunityChatPage />} />
             <Route path="/notes" element={<NotesVaultPage />} />
             <Route path="/pending" element={<PendingImplementationPage />} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, GitBranch, Plus } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -117,15 +117,6 @@ export function IssueDetailPage() {
             {issue.description}
           </p>
         </div>
-
-        {issue.taskId && (
-          <Link to={`/workflows/${issue.taskId}`}>
-            <Button size="sm">
-              <GitBranch className="h-4 w-4" />
-              Open Investigation Workflow
-            </Button>
-          </Link>
-        )}
       </div>
 
       {issue.status === 'closed' && (

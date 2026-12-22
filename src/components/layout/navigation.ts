@@ -1,13 +1,11 @@
 import {
   AlertCircle,
   FolderKanban,
-  GitBranch,
   History,
   LayoutDashboard,
   ListTodo,
   MessagesSquare,
   Settings,
-  ShieldCheck,
   Sparkles,
   StickyNote,
   type LucideIcon,
@@ -34,12 +32,6 @@ export const NAV_ITEMS: NavItem[] = [
     description: 'Manage project context, architecture memory, and constraints.',
   },
   {
-    label: 'Workflows',
-    path: '/workflows',
-    icon: GitBranch,
-    description: 'Track structured stages, agent outputs, and approval gates.',
-  },
-  {
     label: 'Pending',
     path: '/pending',
     icon: ListTodo,
@@ -62,12 +54,6 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/issues',
     icon: AlertCircle,
     description: 'Systematic issue intake, root-cause investigation, and fixes.',
-  },
-  {
-    label: 'Quality & Security',
-    path: '/quality',
-    icon: ShieldCheck,
-    description: 'Verification records, quality checklists, and security audits.',
   },
   {
     label: 'Community Chat',
