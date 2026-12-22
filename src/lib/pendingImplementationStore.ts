@@ -192,6 +192,59 @@ export async function createBulkImplementations(
   return created
 }
 
+export async function updateImplementation(
+  userId: string,
+  id: string,
+  input: {
+    projectId: string
+    heading: string
+    description: string
+  },
+): Promise<PendingImplementation> {
+  const heading = input.heading.trim()
+  const description = input.description.trim()
+  if (!input.projectId) throw new Error('Please select a project.')
+  if (!heading) throw new Error('Heading is required.')
+
+  const now = new Date().toISOString()
+
+  if (shouldUseRemote(userId) && supabase) {
+    const { data, error } = await supabase
+      .from('pending_implementations')
+      .update({
+        project_id: input.projectId,
+        heading,
+        description,
+        updated_at: now,
+      })
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select('*')
+      .single()
+    if (error) throw new Error(error.message)
+    return mapRow(data as Record<string, unknown>)
+  }
+
+  const all = readLocalList<PendingImplementation>(STORAGE_KEY)
+  let updatedItem: PendingImplementation | null = null
+  const next = all.map((item) => {
+    if (item.id === id && item.userId === userId) {
+      updatedItem = {
+        ...item,
+        projectId: input.projectId,
+        heading,
+        description,
+        updatedAt: now,
+      }
+      return updatedItem
+    }
+    return item
+  })
+  writeLocalList(STORAGE_KEY, next)
+  if (!updatedItem) throw new Error('Item not found.')
+  return updatedItem
+}
+
 export async function updateImplementationStatus(
   userId: string,
   id: string,

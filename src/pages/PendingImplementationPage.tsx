@@ -6,6 +6,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
+  Edit3,
+  Eye,
   History,
   ListTodo,
   Plus,
@@ -26,6 +29,7 @@ import {
   deleteImplementation,
   listImplementations,
   parseBulkImplementations,
+  updateImplementation,
   updateImplementationStatus,
   type ImplementationStatus,
   type PendingImplementation,
@@ -57,6 +61,22 @@ export function PendingImplementationPage() {
   const [description, setDescription] = useState('')
   const [bulkInput, setBulkInput] = useState('')
   const [adding, setAdding] = useState(false)
+
+  // Heading action / View / Edit modals
+  const [actionItem, setActionItem] = useState<PendingImplementation | null>(
+    null,
+  )
+  const [viewingItem, setViewingItem] = useState<PendingImplementation | null>(
+    null,
+  )
+  const [editingItem, setEditingItem] = useState<PendingImplementation | null>(
+    null,
+  )
+  const [editProjectId, setEditProjectId] = useState('')
+  const [editHeading, setEditHeading] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   // Need Review remarks modal
   const [reviewTarget, setReviewTarget] =
@@ -213,6 +233,46 @@ export function PendingImplementationPage() {
     } finally {
       setSavingReview(false)
     }
+  }
+
+  const openEditModal = (item: PendingImplementation) => {
+    setActionItem(null)
+    setViewingItem(null)
+    setEditingItem(item)
+    setEditProjectId(item.projectId)
+    setEditHeading(item.heading)
+    setEditDescription(item.description)
+  }
+
+  const handleSaveEdit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!user || !editingItem || !editProjectId || !editHeading.trim()) return
+    setSavingEdit(true)
+    setError(null)
+    try {
+      await updateImplementation(user.id, editingItem.id, {
+        projectId: editProjectId,
+        heading: editHeading,
+        description: editDescription,
+      })
+      setEditingItem(null)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update item.')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleCopyItem = async (item: PendingImplementation) => {
+    const text = item.description
+      ? `${item.heading}\n\n${item.description}`
+      : item.heading
+    await navigator.clipboard.writeText(text)
+    setCopiedId(item.id)
+    window.setTimeout(() => {
+      setCopiedId((curr) => (curr === item.id ? null : curr))
+    }, 1800)
   }
 
   const handleConfirmDelete = async () => {
@@ -437,9 +497,13 @@ export function PendingImplementationPage() {
 
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setActionItem(item)}
+                        className="cursor-pointer text-left text-sm font-semibold text-slate-900 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-100 dark:hover:text-indigo-400"
+                      >
                         {item.heading}
-                      </span>
+                      </button>
                       {!selectedProjectId && (
                         <Badge tone="indigo">{projectName}</Badge>
                       )}
@@ -720,6 +784,248 @@ export function PendingImplementationPage() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Heading Action Popup (View / Edit / Delete) */}
+      {actionItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => setActionItem(null)}
+        >
+          <div
+            className="animate-pop-in w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-semibold">
+                  {actionItem.heading}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {projectMap.get(actionItem.projectId) ?? 'Project'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionItem(null)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const target = actionItem
+                  setActionItem(null)
+                  setViewingItem(target)
+                }}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                View
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => openEditModal(actionItem)}
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  const target = actionItem
+                  setActionItem(null)
+                  setPendingDelete(target)
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Item Popup */}
+      {viewingItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => setViewingItem(null)}
+        >
+          <div
+            className="animate-pop-in max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-tight">
+                  {viewingItem.heading}
+                </h2>
+                <Badge tone="indigo">
+                  {projectMap.get(viewingItem.projectId) ?? 'Project'}
+                </Badge>
+                {viewingItem.status === 'need_review' ? (
+                  <Badge tone="amber">Need Review</Badge>
+                ) : (
+                  <Badge tone="neutral">Pending</Badge>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingItem(null)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {viewingItem.description ? (
+              <div className="mt-4 max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                  {viewingItem.description}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-4 text-xs text-slate-400">No description.</p>
+            )}
+
+            {viewingItem.status === 'need_review' && viewingItem.remarks && (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-950 dark:text-amber-300">
+                <span className="font-semibold">Remarks: </span>
+                {viewingItem.remarks}
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void handleCopyItem(viewingItem)}
+              >
+                {copiedId === viewingItem.id ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </>
+                )}
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => openEditModal(viewingItem)}
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+                <Button size="sm" onClick={() => setViewingItem(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Item Popup */}
+      {editingItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+          onClick={() => !savingEdit && setEditingItem(null)}
+        >
+          <div
+            className="animate-pop-in w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Edit Implementation</h2>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                aria-label="Close"
+                className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Project
+                </label>
+                <SearchableSelect
+                  compact
+                  ariaLabel="Edit Project"
+                  searchPlaceholder="Search..."
+                  value={editProjectId}
+                  onChange={setEditProjectId}
+                  options={projects.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Heading *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={editHeading}
+                  onChange={(e) => setEditHeading(e.target.value)}
+                  placeholder="Heading"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Description
+                </label>
+                <textarea
+                  rows={5}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="Description"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={savingEdit}
+                  onClick={() => setEditingItem(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={savingEdit || !editHeading.trim()}
+                >
+                  {savingEdit ? 'Saving...' : 'Save Changes'}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}
