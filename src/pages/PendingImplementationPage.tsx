@@ -500,7 +500,7 @@ export function PendingImplementationPage() {
                       <button
                         type="button"
                         onClick={() => setActionItem(item)}
-                        className="cursor-pointer text-left text-sm font-semibold text-slate-900 transition-colors hover:text-indigo-600 hover:underline dark:text-slate-100 dark:hover:text-indigo-400"
+                        className="cursor-pointer text-left text-sm font-semibold text-slate-900 dark:text-slate-100"
                       >
                         {item.heading}
                       </button>
