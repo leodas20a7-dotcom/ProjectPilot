@@ -112,6 +112,19 @@ export interface BulkImplementationInput {
   description: string
 }
 
+/** Strip raw Markdown syntax for clean 2-line list previews. */
+export function stripMarkdownPreview(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\|?[-:\s|]+\|?$/gm, '')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 /** Parse multi-line (Heading - Description) or single-line comma-separated items. */
 export function parseBulkImplementations(
   raw: string,

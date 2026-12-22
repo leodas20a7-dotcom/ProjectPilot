@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal'
+import { FormattedMarkdown } from '@/components/ui/FormattedMarkdown'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { useAuth } from '@/context/useAuth'
@@ -29,6 +30,7 @@ import {
   deleteImplementation,
   listImplementations,
   parseBulkImplementations,
+  stripMarkdownPreview,
   updateImplementation,
   updateImplementationStatus,
   type ImplementationStatus,
@@ -529,8 +531,8 @@ export function PendingImplementationPage() {
                       )}
                     </div>
                     {item.description && (
-                      <p className="whitespace-pre-wrap break-words text-xs text-slate-600 dark:text-slate-400">
-                        {item.description}
+                      <p className="line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
+                        {stripMarkdownPreview(item.description)}
                       </p>
                     )}
                   </div>
@@ -862,7 +864,7 @@ export function PendingImplementationPage() {
           onClick={() => setViewingItem(null)}
         >
           <div
-            className="animate-pop-in max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="animate-pop-in max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -890,10 +892,8 @@ export function PendingImplementationPage() {
             </div>
 
             {viewingItem.description ? (
-              <div className="mt-4 max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-                  {viewingItem.description}
-                </p>
+              <div className="mt-4 max-h-[55vh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+                <FormattedMarkdown content={viewingItem.description} />
               </div>
             ) : (
               <p className="mt-4 text-xs text-slate-400">No description.</p>
