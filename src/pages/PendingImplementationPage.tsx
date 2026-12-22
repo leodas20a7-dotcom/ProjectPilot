@@ -465,7 +465,7 @@ export function PendingImplementationPage() {
                       )}
                     </div>
                     {item.description && (
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                      <p className="whitespace-pre-wrap break-words text-xs text-slate-600 dark:text-slate-400">
                         {item.description}
                       </p>
                     )}
@@ -658,11 +658,11 @@ export function PendingImplementationPage() {
                         placeholder="Heading"
                         className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                       />
-                      <input
-                        type="text"
+                      <textarea
+                        rows={4}
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Short description"
+                        placeholder="Description"
                         className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950"
                       />
                       <div className="flex justify-end gap-2 pt-1">
